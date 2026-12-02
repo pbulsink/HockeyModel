@@ -506,6 +506,80 @@ loopless_sim <- function(
   return(list(summary_results = summary_results, raw_results = all_results))
 }
 
+#' Rank every simulation in one vectorized pass
+#'
+#' @description Applies the shared NHL tiebreakers (incl. head-to-head, #71/#94)
+#'   to a batch of simulations at once. Each input matrix has one row per
+#'   simulation and one column per team — the layout `sim_engine` builds. This
+#'   replaces the old per-sim dplyr mutate that called `.rank_by_tiebreakers()`
+#'   once per simulation through group_by: here it is a single order() per sim,
+#'   with a fast path that skips both the H2H term and the random draw for the
+#'   common tie-free case. `h2h` (pre-computed by `sim_engine`) is only consulted
+#'   for sims that have at least one exact five-criterion tie.
+#' @param points, gp, w, otw, sow (`matrix`) One row per simulation, one column
+#'   per team: points, games played, and regulation / OT / SO win counts.
+#' @param h2h (`matrix` or `NULL`) Pre-computed head-to-head values in the same
+#'   layout; ignored when no sim has an exact five-criterion tie.
+#' @return (`integer` matrix) Ranks (1 = best), one per team per simulation, in
+#'   the input layout.
+#' @keywords internal
+.rank_by_tiebreakers_batch <- function(points, gp, w, otw, sow, h2h = NULL) {
+  n_sims <- nrow(points)
+  n_teams <- ncol(points)
+
+  # Negate once up front so each sim's order() reads pre-computed columns.
+  neg_pts <- -points
+  neg_pp <- -(points / gp)
+  neg_w <- -w
+  neg_rw <- -(w + otw)
+  neg_rs <- -(w + otw + sow)
+
+  out <- matrix(0L, n_sims, n_teams)
+  for (s in seq_len(n_sims)) {
+    # A duplicate row means two teams are tied on all five criteria. Testing it
+    # on the actual values (not a packed integer) keeps fractional point
+    # percentages exact.
+    if (
+      !anyDuplicated(cbind(
+        neg_pts[s, ],
+        neg_pp[s, ],
+        neg_w[s, ],
+        neg_rw[s, ],
+        neg_rs[s, ]
+      ))
+    ) {
+      out[s, ] <- order(order(
+        neg_pts[s, ],
+        neg_pp[s, ],
+        neg_w[s, ],
+        neg_rw[s, ],
+        neg_rs[s, ]
+      ))
+    } else if (!is.null(h2h)) {
+      out[s, ] <- order(order(
+        neg_pts[s, ],
+        neg_pp[s, ],
+        neg_w[s, ],
+        neg_rw[s, ],
+        neg_rs[s, ],
+        -h2h[s, ],
+        stats::runif(n_teams)
+      ))
+    } else {
+      out[s, ] <- order(order(
+        neg_pts[s, ],
+        neg_pp[s, ],
+        neg_w[s, ],
+        neg_rw[s, ],
+        neg_rs[s, ],
+        stats::runif(n_teams)
+      ))
+    }
+  }
+
+  out
+}
+
 #' Simulation engine to be parallelized or used in single core
 #'
 #' @description Simulates a season given scores and odds, returns results. This is
@@ -734,26 +808,27 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   h2h_m[multi] <- h2h_m[multi] / (2 * gt[multi])
   all_results$h2h <- as.vector(t(h2h_m))
 
+  # Rank every simulation in one vectorized pass (shared NHL tiebreakers incl.
+  # head-to-head, #71/#94). Replaces the per-sim dplyr mutate that called
+  # .rank_by_tiebreakers() once per simulation — O(nsims) function calls routed
+  # through group_by machinery for a problem that is one order() per sim.
+  pts_m <- matrix(all_results$Points, nrow = nsims, byrow = TRUE)
+  gp_m <- matrix(all_results$GP, nrow = nsims, byrow = TRUE)
+  w_m <- matrix(all_results$W, nrow = nsims, byrow = TRUE)
+  otw_m <- matrix(all_results$OTW, nrow = nsims, byrow = TRUE)
+  sow_m <- matrix(all_results$SOW, nrow = nsims, byrow = TRUE)
+
+  # `h2h_m` is laid out team-major (n_teams x nsims); the batch ranker expects
+  # sim-major (nsims x n_teams), matching the criterion matrices above.
+  rank_m <- .rank_by_tiebreakers_batch(pts_m, gp_m, w_m, otw_m, sow_m, t(h2h_m))
+  all_results$Rank <- as.vector(t(rank_m))
+
   all_results$Conference <- unlist(.getTeamConferences(all_results$Team))
   all_results$Division <- .getTeamDivisions(all_results$Team)
   all_results$Wildcard <- 100
 
   all_results <- all_results |>
     dtplyr::lazy_dt() |>
-    dplyr::group_by(.data$SimNo) |>
-    dplyr::mutate(
-      Rank = .rank_by_tiebreakers(
-        tibble::tibble(
-          Points = .data$Points,
-          GP = .data$GP,
-          W = .data$W,
-          OTW = .data$OTW,
-          SOW = .data$SOW
-        ),
-        h2h = .data$h2h
-      )
-    ) |> # shared NHL tiebreakers incl. head-to-head (#71, #94); per-sim H2H pre-computed above
-    dplyr::ungroup() |>
     dplyr::group_by(.data$SimNo, .data$Conference) |>
     dplyr::mutate(ConfRank = rank(.data$Rank)) |>
     dplyr::ungroup() |>

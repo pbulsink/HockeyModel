@@ -40,3 +40,57 @@ test_that("multi-way H2H percentage excludes odd games from the denominator (#94
   r <- .rank_by_tiebreakers(df, games = games)
   expect_true(r[1] < r[3])
 })
+
+test_that("no-tie input ranks deterministically by the criteria (fast path)", {
+  # Every team separates on the first five criteria, so no head-to-head is
+  # consulted and the order must be fixed (no random-draw dependence).
+  df <- data.frame(
+    Points = c(40L, 38L, 36L),
+    GP = c(70L, 70L, 72L),
+    W = c(15L, 14L, 16L),
+    OTW = c(5L, 4L, 4L),
+    SOW = c(3L, 2L, 1L)
+  )
+  r <- .rank_by_tiebreakers(df)
+  expect_equal(r, c(1L, 2L, 3L))
+
+  # Point percentage is consulted before regulation wins: same points, fewer GP
+  # ranks higher even with more regulation wins.
+  df2 <- data.frame(
+    Points = c(40L, 40L),
+    GP = c(70L, 80L),
+    W = c(10L, 30L),
+    OTW = c(0L, 0L),
+    SOW = c(0L, 0L)
+  )
+  r2 <- .rank_by_tiebreakers(df2)
+  expect_equal(r2[1], 1L) # 40/70 > 40/80 beats the wins edge
+})
+
+test_that("two-way H2H tie is broken consistently with games input", {
+  mk <- function(Points, GP, W, OTW = 0L, SOW = 0L) {
+    data.frame(
+      Team = "A",
+      Points = Points,
+      GP = GP,
+      W = W,
+      OTW = OTW,
+      SOW = SOW,
+      stringsAsFactors = FALSE
+    )
+  }
+  # A and B are tied on every criterion; A won both meetings. The H2H stage
+  # must put A strictly above B (deterministic once the odd-game rule applies).
+  games <- data.frame(
+    HomeTeam = c("A", "B"),
+    AwayTeam = c("B", "A"),
+    Date = as.Date(c("2025-11-01", "2026-01-01")),
+    home_points = c(2, 0),
+    away_points = c(0, 2)
+  )
+  df <- rbind(mk(4, 2, 2), mk(4, 2, 2))
+  df$Team <- c("A", "B")
+
+  r <- .rank_by_tiebreakers(df, games = games)
+  expect_true(r[1] < r[2])
+})

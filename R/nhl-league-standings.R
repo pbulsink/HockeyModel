@@ -30,106 +30,40 @@
 .rank_by_tiebreakers <- function(df, games = NULL, h2h = NULL) {
   n <- nrow(df)
   points <- df$Points
-  point_percent <- points / df$GP
+  gp <- df$GP
   w <- df$W
   row_wins <- w + df$OTW
   rosow <- w + df$OTW + df$SOW
 
-  # H2H only separates teams tied on every criterion above, so the group key
-  # (the five criteria) partitions the teams into independent tie groups. A
-  # factor over all rows is used so each row keeps its own index even when
-  # several teams share an identical key.
-  if (is.null(h2h)) {
-    h2h <- rep(0, n)
-  }
+  # One numeric column per criterion, so "tied on all five" reduces to a
+  # single duplicate-row test. A matrix is used (not a packed integer) so the
+  # comparison stays exact for fractional point percentages.
+  crit <- cbind(points, points / gp, w, row_wins, rosow)
+
   if (!is.null(games)) {
-    grp <- factor(paste(points, df$GP, w, row_wins, rosow, sep = "\r"))
-    gi <- match(games$HomeTeam, df$Team)
-    gj <- match(games$AwayTeam, df$Team)
-    for (g in split(seq_len(n), grp)) {
-      if (length(g) < 2L) {
-        next
-      }
-      members <- df$Team[g]
+    h2h <- .compute_h2h_points(df, games)
+  } else if (is.null(h2h)) {
+    # No H2H data: exact ties fall through to the random draw below.
+    return(order(order(-points, -crit[, 2], -w, -row_wins, -rosow)))
+  }
 
-      # Games played between pairs of clubs inside this tie group.
-      idx <- seq_len(nrow(games))[
-        vapply(
-          seq_len(nrow(games)),
-          function(k) {
-            games$HomeTeam[k] %in% members && games$AwayTeam[k] %in% members
-          },
-          logical(1)
-        )
-      ]
-
-      earned <- rep(0, length(g)) # H2H points per member from kept meetings
-      # Points on offer in each kept meeting; the multi-way denominator. Both
-      # are built only from kept (non-odd) meetings so the official "not
-      # including any odd games" exclusion applies to numerator and denominator.
-      available <- rep(0, length(g))
-      # Outer stops at length-1: seq(n+1, n) returns c(n+1, n), not empty.
-      for (ti in seq_len(length(members) - 1L)) {
-        for (tj in seq(ti + 1L, length(members))) {
-          pi <- g[ti]
-          pj <- g[tj]
-          pair_idx <- idx[(gi == pi & gj == pj) | (gi == pj & gj == pi)]
-          if (length(pair_idx) == 0L) {
-            next
-          }
-
-          # Odd number of meetings: drop the first game played in the city
-          # that hosted the extra meeting (NHL/PWHL procedure). A single
-          # meeting is dropped entirely, leaving both sides at 0 H2H points.
-          if (length(pair_idx) %% 2L == 1L) {
-            venue <- games$HomeTeam[pair_idx] # a game's "city" is its home team's
-            extra_city <- names(which.max(table(venue)))
-            first_at_extra <- pair_idx[venue == extra_city]
-            if (length(first_at_extra) > 0L) {
-              pair_idx <- setdiff(pair_idx, min(first_at_extra))
-            }
-          }
-
-          for (k in pair_idx) {
-            available[ti] <- available[ti] +
-              games$home_points[k] +
-              games$away_points[k]
-            available[tj] <- available[tj] +
-              games$home_points[k] +
-              games$away_points[k]
-            h <- games$HomeTeam[k]
-            earned[ti] <- earned[ti] +
-              ifelse(
-                h == members[ti],
-                games$home_points[k],
-                games$away_points[k]
-              )
-            earned[tj] <- earned[tj] +
-              ifelse(
-                h == members[ti],
-                games$away_points[k],
-                games$home_points[k]
-              )
-          }
-        }
-      }
-
-      # Percentage of available points among themselves for multi-way ties;
-      # two-way groups compare raw points directly (equal denominators). The
-      # denominator is the actual points on offer in each kept meeting, so this
-      # is correct under any scoring system.
-      if (length(g) > 2L) {
-        earned[available > 0] <- earned[available > 0] /
-          available[available > 0]
-      }
-
-      h2h[g] <- earned
-    }
+  # Fast path: no two teams tie on all five criteria, so head-to-head is never
+  # consulted and no random draw is needed (deterministic order). This skips
+  # both the H2H computation and a per-row uniform for every simulation that
+  # has no ties — the common case at league scale.
+  if (!anyDuplicated(crit)) {
+    return(order(order(
+      -crit[, 1],
+      -crit[, 2],
+      -crit[, 3],
+      -crit[, 4],
+      -crit[, 5]
+    )))
   }
 
   order(order(
     -points,
-    -point_percent,
+    -crit[, 2],
     -w,
     -row_wins,
     -rosow,
@@ -137,6 +71,120 @@
     # random draw only breaks exact ties, so tied teams don't always rank in input order
     stats::runif(n)
   ))
+}
+
+#' Compute head-to-head points from a games table
+#'
+#' @description One value per row of `df`: for a two-way tie this is points
+#'   earned against each other; for larger ties the percentage of available
+#'   points among themselves. Both exclude odd meetings (the first game at the
+#'   venue that hosted the extra meeting), matching the NHL/PWHL procedure (#94).
+#' @param df (`data.frame`) One row per team, with `Team`, `Points`, `GP`, `W`,
+#'   `OTW`, and `SOW`.
+#' @param games (`data.frame`) One row per game, with `HomeTeam`, `AwayTeam` and
+#'   the points each side earned in that game (`home_points`, `away_points`).
+#' @return (`numeric`) Head-to-head value per team, one per row of `df`.
+#' @keywords internal
+.compute_h2h_points <- function(df, games) {
+  n <- nrow(df)
+  h2h <- rep(0, n)
+  gi <- match(games$HomeTeam, df$Team)
+  gj <- match(games$AwayTeam, df$Team)
+
+  # H2H only separates teams tied on every criterion above, so the group key
+  # (the five criteria) partitions the teams into independent tie groups. Each
+  # team gets one numeric index (packed with safe powers of ten: points <= ~480,
+  # GP and win counts <= ~82), so no string allocation is needed; a factor over
+  # all rows keeps each row's own index even when several teams share a key.
+  grp <- factor(
+    df$Points +
+      1e3 * df$GP +
+      1e6 * df$W +
+      1e9 * (df$W + df$OTW) +
+      1e12 * (df$W + df$OTW + df$SOW)
+  )
+
+  for (g in split(seq_len(n), grp)) {
+    if (length(g) < 2L) {
+      next
+    }
+    members <- df$Team[g]
+
+    # Games played between pairs of clubs inside this tie group.
+    idx <- seq_len(nrow(games))[
+      vapply(
+        seq_len(nrow(games)),
+        function(k) {
+          games$HomeTeam[k] %in% members && games$AwayTeam[k] %in% members
+        },
+        logical(1)
+      )
+    ]
+
+    earned <- rep(0, length(g)) # H2H points per member from kept meetings
+    # Points on offer in each kept meeting; the multi-way denominator. Both
+    # are built only from kept (non-odd) meetings so the official "not
+    # including any odd games" exclusion applies to numerator and denominator.
+    available <- rep(0, length(g))
+    # Outer stops at length-1: seq(n+1, n) returns c(n+1, n), not empty.
+    for (ti in seq_len(length(members) - 1L)) {
+      for (tj in seq(ti + 1L, length(members))) {
+        pi <- g[ti]
+        pj <- g[tj]
+        pair_idx <- idx[(gi == pi & gj == pj) | (gi == pj & gj == pi)]
+        if (length(pair_idx) == 0L) {
+          next
+        }
+
+        # Odd number of meetings: drop the first game played in the city
+        # that hosted the extra meeting (NHL/PWHL procedure). A single
+        # meeting is dropped entirely, leaving both sides at 0 H2H points.
+        if (length(pair_idx) %% 2L == 1L) {
+          venue <- games$HomeTeam[pair_idx] # a game's "city" is its home team's
+          extra_city <- names(which.max(table(venue)))
+          first_at_extra <- pair_idx[venue == extra_city]
+          if (length(first_at_extra) > 0L) {
+            pair_idx <- setdiff(pair_idx, min(first_at_extra))
+          }
+        }
+
+        for (k in pair_idx) {
+          available[ti] <- available[ti] +
+            games$home_points[k] +
+            games$away_points[k]
+          available[tj] <- available[tj] +
+            games$home_points[k] +
+            games$away_points[k]
+          h <- games$HomeTeam[k]
+          earned[ti] <- earned[ti] +
+            ifelse(
+              h == members[ti],
+              games$home_points[k],
+              games$away_points[k]
+            )
+          earned[tj] <- earned[tj] +
+            ifelse(
+              h == members[ti],
+              games$away_points[k],
+              games$home_points[k]
+            )
+        }
+      }
+    }
+
+    # Percentage of available points among themselves for multi-way ties;
+    # two-way groups compare raw points directly (equal denominators). The
+    # denominator is the actual points on offer in each kept meeting, so this
+    # is correct under any scoring system.
+    if (length(g) > 2L) {
+      earned[available > 0] <- earned[available > 0] /
+        available[available > 0]
+    }
+
+    h2h[g] <- earned
+  }
+
+  h2h
 }
 
 #' Bulid Stats Table
