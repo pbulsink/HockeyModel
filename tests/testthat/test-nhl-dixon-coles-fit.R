@@ -40,6 +40,33 @@ test_that("getWeibullParams does not warn for a healthy fit", {
   )
 })
 
+test_that("getWeibullParams escapes the boundary via multi-start / Nelder-Mead", {
+  # PWHL-sized inputs (few goal totals) make L-BFGS-B slide to beta -> 0 even
+  # when a far better interior minimum exists; the fit must recover off the
+  # boundary. Force the first (L-BFGS-B-style) call to collapse but let a
+  # subsequent unconstrained call find an interior minimum.
+  calls <- 0
+  testthat::local_mocked_bindings(
+    optim = function(par, fn, method, ...) {
+      calls <<- calls + 1
+      if (identical(method, "Nelder-Mead")) {
+        list(par = c(3.1, 3.5, 5.9), value = 0.1)
+      } else {
+        # every bounded start collapses to the boundary with a worse SSE
+        list(par = c(1e-8, 2.5, -0.5), value = 8.8)
+      }
+    },
+    .package = "stats"
+  )
+  wp <- suppressWarnings(getWeibullParams(
+    m = HockeyModel::m,
+    rho = HockeyModel::rho
+  ))
+  expect_gt(wp$beta, 0.1)
+  expect_gt(wp$eta, 0.1)
+  expect_gt(calls, 1)
+})
+
 test_that("getRho returns a negative, off-boundary estimate (#103)", {
   # On regulation-time scores the Dixon-Coles low-score dependence is negative
   # for hockey (observed ~ -0.15 to -0.28). It must not pin to the +0.5 bound.

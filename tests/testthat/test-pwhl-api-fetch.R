@@ -122,7 +122,7 @@ test_that("getPWHLScores returns correct structure for finished game", {
 test_that("pwhlTeamColours has correct structure", {
   tc <- HockeyModel::pwhlTeamColours
   expect_true(is.data.frame(tc))
-  expect_equal(nrow(tc), 8L)
+  expect_equal(nrow(tc), 12L)
   expect_true(all(
     c(
       "Team",
