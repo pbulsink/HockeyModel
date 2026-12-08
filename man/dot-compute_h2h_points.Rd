@@ -14,7 +14,8 @@
 the points each side earned in that game (\code{home_points}, \code{away_points}).}
 }
 \value{
-(\code{numeric}) Head-to-head value per team, one per row of \code{df}.
+(\code{numeric}) Head-to-head value per team, one per row of \code{df}, named
+by team.
 }
 \description{
 One value per row of \code{df}: for a two-way tie this is points

@@ -20,9 +20,11 @@ the input layout.
 \description{
 Applies the shared NHL tiebreakers (incl. head-to-head, #71/#94)
 to a batch of simulations at once. Each input matrix has one row per
-simulation and one column per team — the layout \code{sim_engine} builds. This
-replaces the old per-sim dplyr mutate that called \code{.rank_by_tiebreakers()}
-once per simulation through group_by: here it is a single order() per sim,
+simulation and one column per team — the layout \code{sim_engine} builds (it
+fills its team-major result columns into n_teams x nsims matrices and
+transposes them in). This replaces the old per-sim dplyr mutate that
+called \code{.rank_by_tiebreakers()} once per simulation through group_by:
+here it is a single pass per sim,
 with a fast path that skips both the H2H term and the random draw for the
 common tie-free case. \code{h2h} (pre-computed by \code{sim_engine}) is only consulted
 for sims that have at least one exact five-criterion tie.
