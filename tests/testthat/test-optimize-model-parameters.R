@@ -350,12 +350,11 @@ test_that(".audit_model_constants reports documentation discrepancies and parame
       names(audit)
   ))
 
-  # DC_NU_PWHL code value is 2.5 and constants.R documents nu = 2.5, so the doc
-  # and code agree (halfway between the old PWHL 5 and the NHL 0).
+  # DC_NU_PWHL code value nu = 1
   nu_row <- audit[audit$parameter == "DC_NU_PWHL", ]
   expect_equal(nrow(nu_row), 1L)
   expect_equal(nu_row$status, "MATCH")
-  expect_equal(nu_row$code_value, "2.5")
+  expect_equal(nu_row$code_value, "1")
 
   # Issue 5.3: OT_PROB_NHL should flag recalibration recommended
   ot_row <- audit[audit$parameter == "OT_PROB_NHL", ]

@@ -205,6 +205,89 @@ test_that("getPWHLPlayoffSeries correctly marks ongoing and complete series", {
   })
 })
 
+# Season rows shaped like the live API: 2025 playoffs are over, and the
+# following regular season (id 10) has already begun — so the playoff brackets
+# for id 9 must be treated as stale.
+stale_pwhl_seasons <- data.frame(
+  id = c(10L, 9L, 8L),
+  name = c("2026-27 Regular Season", "2025 Playoffs", "2025 Preseason"),
+  shortname = c("2026-27 Reg", "2025 Playoffs", "2025 Preseason"),
+  career = c(1L, 1L, 0L),
+  playoff = c(0L, 1L, 0L),
+  start_date = as.Date(c("2026-11-06", "2025-05-06", "2025-03-01")),
+  end_date = as.Date(c("2027-04-30", "2025-06-08", "2025-04-15")),
+  stringsAsFactors = FALSE
+)
+
+test_that("getPWHLPlayoffSeries() returns NULL once a later non-playoff season has started", {
+  called <- new.env()
+  local_mocked_bindings(
+    getPWHLSeasons = function() stale_pwhl_seasons,
+    .pwhl_api_request = function(params) {
+      called$hit <- TRUE
+      cli::cli_abort("network disabled in tests")
+    },
+    .package = "HockeyModel"
+  )
+
+  expect_null(getPWHLPlayoffSeries())
+  # The stale bracket must not even be fetched
+  expect_false(isTRUE(called$hit))
+})
+
+test_that("getPWHLPlayoffSeries() keeps serving brackets while no later season has started", {
+  future_pwhl_seasons <- stale_pwhl_seasons
+  future_pwhl_seasons$start_date[future_pwhl_seasons$id == 10L] <- as.Date(
+    "2099-01-01"
+  )
+
+  called <- new.env()
+  local_mocked_bindings(
+    getPWHLSeasons = function() future_pwhl_seasons,
+    .pwhl_api_request = function(params) {
+      called$hit <- TRUE
+      cli::cli_abort("network disabled in tests")
+    },
+    .package = "HockeyModel"
+  )
+
+  expect_null(getPWHLPlayoffSeries())
+  # The staleness guard must not fire; the brackets fetch is attempted (and fails)
+  expect_true(isTRUE(called$hit))
+})
+
+test_that("getPWHLPlayoffSeries() honours an explicit season_id even when a later season has started", {
+  called <- new.env()
+  local_mocked_bindings(
+    getPWHLSeasons = function() stale_pwhl_seasons,
+    .pwhl_api_request = function(params) {
+      called$hit <- TRUE
+      cli::cli_abort("network disabled in tests")
+    },
+    .package = "HockeyModel"
+  )
+
+  expect_null(getPWHLPlayoffSeries(season_id = 3L))
+  expect_true(isTRUE(called$hit))
+})
+
+test_that("getPWHLPlayoffSeries() returns NULL when no playoff seasons exist", {
+  called <- new.env()
+  local_mocked_bindings(
+    getPWHLSeasons = function() {
+      stale_pwhl_seasons[stale_pwhl_seasons$playoff == 0, ]
+    },
+    .pwhl_api_request = function(params) {
+      called$hit <- TRUE
+      cli::cli_abort("network disabled in tests")
+    },
+    .package = "HockeyModel"
+  )
+
+  expect_null(getPWHLPlayoffSeries())
+  expect_false(isTRUE(called$hit))
+})
+
 # ── PWHL season-state internals (issue #43) ───────────────────────────────────
 
 mock_pwhl_seasons <- data.frame(

@@ -628,14 +628,30 @@ updatePWHLScoresAPI <- function(
 #'
 #' @description Fetches ongoing playoff series from the PWHL HockeyTech API brackets endpoint.
 #'   Returns a data frame compatible with [series_odds_table()] and [plot_playoff_series_odds()].
-#' @param season_id (integer) PWHL season ID. Defaults to latest season.
-#' @returns A data frame with columns `HomeTeam`, `AwayTeam`, `HomeWins`, `AwayWins`, and `Status` ("Ongoing" or "Complete"), or `NULL` if no playoff series found.
+#'   When `season_id` is not supplied, the latest playoff season's brackets are used only if no
+#'   later non-playoff season has started yet; once a new PWHL season is underway the previous
+#'   season's (already finished) series are stale and `NULL` is returned instead.
+#' @param season_id (integer) PWHL season ID. Defaults to latest season, subject to the staleness check above.
+#' @returns A data frame with columns `HomeTeam`, `AwayTeam`, `HomeWins`, `AwayWins`, and `Status` ("Ongoing" or "Complete"), or `NULL` if no playoff series found (including when the latest brackets belong to a finished season).
 #' @export
 getPWHLPlayoffSeries <- function(season_id = NULL) {
-  # Get latest season if not provided
   if (is.null(season_id)) {
     seasons <- getPWHLSeasons()
-    season_id <- max(seasons$id[seasons$playoff == 1], na.rm = TRUE)
+    playoff_seasons <- seasons[seasons$playoff == 1, ]
+    if (nrow(playoff_seasons) == 0) {
+      return(NULL)
+    }
+    season_id <- max(playoff_seasons$id)
+
+    # Once a later non-playoff season has started, the latest brackets belong
+    # to a finished series from last year; returning them would make consumers
+    # post stale playoff odds mid-season.
+    newer_seasons <- seasons[
+      seasons$playoff == 0 & seasons$start_date <= Sys.Date(),
+    ]
+    if (nrow(newer_seasons) > 0 && max(newer_seasons$id) > season_id) {
+      return(NULL)
+    }
   }
 
   # Build API request for brackets
