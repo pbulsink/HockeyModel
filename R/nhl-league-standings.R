@@ -83,11 +83,13 @@
 #'   `OTW`, and `SOW`.
 #' @param games (`data.frame`) One row per game, with `HomeTeam`, `AwayTeam` and
 #'   the points each side earned in that game (`home_points`, `away_points`).
-#' @return (`numeric`) Head-to-head value per team, one per row of `df`.
+#' @return (`numeric`) Head-to-head value per team, one per row of `df`, named
+#'   by team.
 #' @keywords internal
 .compute_h2h_points <- function(df, games) {
   n <- nrow(df)
-  h2h <- rep(0, n)
+  # Named by team so consumers can look values up directly.
+  h2h <- stats::setNames(rep(0, n), df$Team)
   gi <- match(games$HomeTeam, df$Team)
   gj <- match(games$AwayTeam, df$Team)
 
@@ -144,7 +146,16 @@
           extra_city <- names(which.max(table(venue)))
           first_at_extra <- pair_idx[venue == extra_city]
           if (length(first_at_extra) > 0L) {
-            pair_idx <- setdiff(pair_idx, min(first_at_extra))
+            # Earliest by Date when dates are available; row order otherwise.
+            chronology <- games$Date[pair_idx]
+            if (is.null(chronology)) {
+              chronology <- pair_idx
+            }
+            # which.min() yields a position within `first_at_extra`, so the
+            # dropped game is looked up there — indexing `pair_idx` directly
+            # would remove an unrelated meeting.
+            drop_pos <- which.min(chronology[match(first_at_extra, pair_idx)])
+            pair_idx <- setdiff(pair_idx, first_at_extra[drop_pos])
           }
         }
 

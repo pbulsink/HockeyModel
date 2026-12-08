@@ -510,9 +510,11 @@ loopless_sim <- function(
 #'
 #' @description Applies the shared NHL tiebreakers (incl. head-to-head, #71/#94)
 #'   to a batch of simulations at once. Each input matrix has one row per
-#'   simulation and one column per team — the layout `sim_engine` builds. This
-#'   replaces the old per-sim dplyr mutate that called `.rank_by_tiebreakers()`
-#'   once per simulation through group_by: here it is a single order() per sim,
+#'   simulation and one column per team — the layout `sim_engine` builds (it
+#'   fills its team-major result columns into n_teams x nsims matrices and
+#'   transposes them in). This replaces the old per-sim dplyr mutate that
+#'   called `.rank_by_tiebreakers()` once per simulation through group_by:
+#'   here it is a single pass per sim,
 #'   with a fast path that skips both the H2H term and the random draw for the
 #'   common tie-free case. `h2h` (pre-computed by `sim_engine`) is only consulted
 #'   for sims that have at least one exact five-criterion tie.
@@ -678,7 +680,11 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   all_results <- data.frame(
     SimNo = rep(seq_len(nsims) + sim_offset, length(teamlist)),
     Team = rep(teamlist, each = nsims),
-    GP = games_played[match(rep(teamlist, each = nsims), teamlist)]
+    # `games_played` has one entry per team (in `teamlist` order); the row
+    # layout repeats that order once per sim, so index by position directly —
+    # a name match returns 1..n_teams * n_teams for this layout and overflows
+    # whenever teams have differing GP.
+    GP = rep(games_played, times = nsims)
   )
   # Each team's W/OTW/SOW counts both home and away wins; L/OTL/SOL counts
   # both home and away losses. The away result is `1 - home_result`, so e.g.
@@ -740,20 +746,20 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
     all_results$SOL
 
   # Head-to-head points for the tiebreaker (#94), vectorized across sims.
-  # Rows of `all_results` are team-major: each sim's rows sit at offsets
-  # (t-1)*nsims..(t-1)*nsims+nsims in `teamlist` order, so a matrix with one
-  # row per team and one column per sim mirrors the layout.
+  # Rows of `all_results` are team-major (Team = rep(teamlist, each = nsims)),
+  # so a plain column-major fill gives one row per team, one column per sim —
+  # matching the shape of the H2H matrices below.
   n_teams <- length(teamlist)
-  # One packed integer per row encodes all five criteria, so "tied on every
-  # criterion" reduces to a single equality test per team pair. byrow=TRUE
-  # because the rows are laid out in `teamlist` order, one sim at a time.
+  # One packed integer per row encodes all five criteria (strides are safe:
+  # counts stay < ~1e3, so values fit well within double exactness), making
+  # "tied on every criterion" a single equality test per team pair.
   crit_key <- matrix(
     all_results$Points +
       1e3 * all_results$GP +
       1e6 * all_results$W +
       1e9 * all_results$OTW +
       1e12 * all_results$SOW,
-    nrow = nsims,
+    nrow = n_teams,
     byrow = TRUE
   )
 
@@ -771,6 +777,10 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   h2h_m <- matrix(0, n_teams, nsims) # H2H points per team per sim
   gs <- matrix(0L, n_teams, nsims) # count of other clubs tied with each row
   gt <- matrix(0L, n_teams, nsims) # games played vs those tied clubs
+  # Schedule position is the chronology proxy here (no dates are carried
+  # through to this stage), matching buildStats()'s convention for
+  # date-less fixtures.
+  gpos <- seq_len(season_length)
   # Outer loop stops at n_teams - 1: seq(i+1, n_teams) is non-empty exactly
   # then, and seq(n+1, n) would silently return c(n+1, n), not empty.
   for (i in seq_len(n_teams - 1L)) {
@@ -779,25 +789,41 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
       if (!length(gij)) {
         next
       }
-      eq <- as.integer(crit_key[, i] == crit_key[, j])
+      eq <- as.integer(crit_key[i, ] == crit_key[j, ])
       if (!any(eq)) {
         next
       }
 
-      v <- rep(0L, nsims) # i's points against j in each sim
-      for (g in gij[home_idx[gij] == i]) {
+      # Odd number of meetings: drop the first meeting at the venue that
+      # hosted the extra game (official procedure; a single meeting is
+      # dropped entirely). Standard NHL round robins have even counts per
+      # pair, so this only changes results in atypical schedules.
+      gkept <- gij
+      if (length(gij) %% 2L == 1L) {
+        venue <- all_season$HomeTeam[gij]
+        extra_city <- names(which.max(table(venue)))
+        first_at_extra <- gpos[gij[venue == extra_city]]
+        if (length(first_at_extra) > 0L) {
+          # Drop the earliest-scheduled meeting at that venue.
+          drop_idx <- match(min(first_at_extra), gpos[gij])
+          gkept <- gij[-drop_idx]
+        }
+      }
+
+      v <- rep(0L, nsims) # i's points against j in each sim (kept meetings)
+      for (g in gkept[home_idx[gkept] == i]) {
         v <- v + .res_pts(home_res[[g]])
       }
-      for (g in gij[away_idx[gij] == i]) {
+      for (g in gkept[away_idx[gkept] == i]) {
         v <- v + .res_pts(away_res[[g]])
       }
 
       h2h_m[i, ] <- h2h_m[i, ] + v * eq
-      h2h_m[j, ] <- h2h_m[j, ] + (2L * length(gij) - v) * eq
+      h2h_m[j, ] <- h2h_m[j, ] + (2L * length(gkept) - v) * eq
       gs[i, ] <- gs[i, ] + eq
       gs[j, ] <- gs[j, ] + eq
-      gt[i, ] <- gt[i, ] + length(gij) * eq
-      gt[j, ] <- gt[j, ] + length(gij) * eq
+      gt[i, ] <- gt[i, ] + length(gkept) * eq
+      gt[j, ] <- gt[j, ] + length(gkept) * eq
     }
   }
 
@@ -806,22 +832,25 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   h2h_m[gs == 0L] <- 0
   multi <- gs >= 2L & gt > 0L
   h2h_m[multi] <- h2h_m[multi] / (2 * gt[multi])
-  all_results$h2h <- as.vector(t(h2h_m))
 
   # Rank every simulation in one vectorized pass (shared NHL tiebreakers incl.
   # head-to-head, #71/#94). Replaces the per-sim dplyr mutate that called
   # .rank_by_tiebreakers() once per simulation — O(nsims) function calls routed
-  # through group_by machinery for a problem that is one order() per sim.
-  pts_m <- matrix(all_results$Points, nrow = nsims, byrow = TRUE)
-  gp_m <- matrix(all_results$GP, nrow = nsims, byrow = TRUE)
-  w_m <- matrix(all_results$W, nrow = nsims, byrow = TRUE)
-  otw_m <- matrix(all_results$OTW, nrow = nsims, byrow = TRUE)
-  sow_m <- matrix(all_results$SOW, nrow = nsims, byrow = TRUE)
+  # through group_by machinery for a problem that is one pass per sim. The
+  # matrices above are team-major (n_teams x nsims); the batch ranker expects
+  # sim-major, so transpose in.
+  pts_m <- t(matrix(all_results$Points, nrow = n_teams, byrow = TRUE))
+  gp_m <- t(matrix(all_results$GP, nrow = n_teams, byrow = TRUE))
+  w_m <- t(matrix(all_results$W, nrow = n_teams, byrow = TRUE))
+  otw_m <- t(matrix(all_results$OTW, nrow = n_teams, byrow = TRUE))
+  sow_m <- t(matrix(all_results$SOW, nrow = n_teams, byrow = TRUE))
 
-  # `h2h_m` is laid out team-major (n_teams x nsims); the batch ranker expects
-  # sim-major (nsims x n_teams), matching the criterion matrices above.
   rank_m <- .rank_by_tiebreakers_batch(pts_m, gp_m, w_m, otw_m, sow_m, t(h2h_m))
-  all_results$Rank <- as.vector(t(rank_m))
+  # `rank_m` is sim-major (n_sims x n_teams); `all_results` rows are team-major
+  # (rep(teamlist, each = nsims)), so a plain column-major read — no transpose —
+  # lines up team t's sims in order. Transposing here scrambled ranks whenever
+  # nsims > 1.
+  all_results$Rank <- as.vector(rank_m)
 
   all_results$Conference <- unlist(.getTeamConferences(all_results$Team))
   all_results$Division <- .getTeamDivisions(all_results$Team)

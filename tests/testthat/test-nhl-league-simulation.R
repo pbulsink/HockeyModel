@@ -771,6 +771,183 @@ test_that("sim_engine offsets SimNo by sim_offset", {
   expect_setequal(unique(res0$SimNo), 1:3)
 })
 
+# ============ sim_engine ranking tests (#94 batch layout) ============
+
+mk_sim <- function(h, a, result, gid) {
+  data.frame(
+    HomeTeam = h,
+    AwayTeam = a,
+    GameID = gid,
+    Date = as.Date("2025-11-01"),
+    HomeWin = NA_real_,
+    HomeOT = NA_real_,
+    HomeSO = NA_real_,
+    AwaySO = NA_real_,
+    AwayOT = NA_real_,
+    AwayWin = NA_real_,
+    Result = result,
+    stringsAsFactors = FALSE
+  )
+}
+
+# Shared fixture: BOS/BUF/DET each finish W3 GP6 P6 (all regulation), so they
+# tie on all five criteria. Each pair meets three times (odd -> one meeting
+# excluded from H2H, at the venue that hosted two meetings, earliest first).
+# The kept-meeting points are asymmetric:
+#   BOS-BUF kept: BOS 4, BUF 0        BOS-DET kept: DET 4, BOS 0
+#   BUF-DET kept: BUF 2, DET 2
+# Kept-meeting H2H percentages among the trio: DET 6/8, BOS 4/8, BUF 2/8 — a
+# fully deterministic ordering. Without the odd-meeting exclusion all three
+# pairs' points are symmetric (each team 6/12) and the trio falls to a random
+# draw, so this fixture pins both the batch layout and the exclusion at once.
+mk_tied_fixture <- function() {
+  rbind(
+    # BOS-BUF: extra city = BOS; first BOS-hosted meeting (g1) drops
+    mk_sim("Boston Bruins", "Buffalo Sabres", 0, 1L), # BUF away reg win (drops)
+    mk_sim("Boston Bruins", "Buffalo Sabres", 1, 2L), # BOS reg win (kept)
+    mk_sim("Buffalo Sabres", "Boston Bruins", 0, 3L), # BOS away reg win (kept)
+    # BOS-DET: extra city = DET; first DET-hosted meeting (g4) drops
+    mk_sim("Boston Bruins", "Detroit Red Wings", 1, 4L), # BOS reg win (drops)
+    mk_sim("Detroit Red Wings", "Boston Bruins", 1, 5L), # DET reg win (kept)
+    mk_sim("Boston Bruins", "Detroit Red Wings", 0, 6L), # DET away reg win (kept)
+    # BUF-DET: extra city = DET; first DET-hosted meeting (g8) drops
+    mk_sim("Buffalo Sabres", "Detroit Red Wings", 1, 7L), # BUF reg win (kept)
+    mk_sim("Detroit Red Wings", "Buffalo Sabres", 0, 8L), # BUF away reg win (drops)
+    mk_sim("Detroit Red Wings", "Buffalo Sabres", 1, 9L) # DET reg win (kept)
+  )
+}
+
+test_that("sim_engine ranks a five-criterion tie by H2H percentage (#94)", {
+  # Every game is already played (Result set), so sim_engine's sampling is
+  # fully deterministic and all simulations are identical.
+  res <- as.data.frame(sim_engine(all_season = mk_tied_fixture(), nsims = 3))
+
+  s1 <- res[res$SimNo == 1, ] |> dplyr::arrange(.data$Team)
+  r <- unname(s1$Rank) |> stats::setNames(s1$Team)
+  # DET (6/8) > BOS (4/8) > BUF (2/8); all three tie on the five criteria.
+  expect_equal(r[["Detroit Red Wings"]], 1L)
+  expect_equal(r[["Boston Bruins"]], 2L)
+  expect_equal(r[["Buffalo Sabres"]], 3L)
+
+  # The per-sim reference, ranked from the same results with the shared
+  # tiebreaker over a games table, must agree exactly — this is what the
+  # batch path replaces.
+  ref <- data.frame(
+    Team = s1$Team,
+    Points = s1$Points,
+    GP = 6L, # equal for every team in this fixture
+    W = s1$W,
+    OTW = s1$OTW,
+    SOW = s1$SOW
+  )
+  fx <- mk_tied_fixture()
+  games <- data.frame(
+    HomeTeam = fx$HomeTeam,
+    AwayTeam = fx$AwayTeam,
+    Date = rep(as.Date("2025-11-01"), nrow(fx)),
+    home_points = c(0L, 2L, 0L, 2L, 2L, 0L, 2L, 0L, 2L),
+    away_points = c(2L, 0L, 2L, 0L, 0L, 2L, 0L, 2L, 0L)
+  )
+  rref <- unname(.rank_by_tiebreakers(ref, games = games)) |>
+    stats::setNames(s1$Team)
+  expect_equal(r, rref)
+})
+
+test_that("sim_engine playoff/wildcard assignment follows the rank (#94)", {
+  # Six Metropolitan-division teams in a round robin where team i always beats
+  # team j for i < j (all regulation): points are strictly decreasing
+  # (10/8/6/4/2/0), so every rank is deterministic. All six share one division
+  # and conference, so top-3 qualify; wildcard numbers <= 2 get promoted to
+  # Playoffs, leaving only the last team out — a clean end-to-end check of
+  # Rank -> ConfRank/DivRank -> Playoffs / Wildcard with no ties involved.
+  teams <- c(
+    "New York Rangers",
+    "Philadelphia Flyers",
+    "New Jersey Devils",
+    "New York Islanders",
+    "Carolina Hurricanes",
+    "Washington Capitals"
+  )
+  games <- vector("list", length(teams) * (length(teams) - 1L))
+  g <- 0L
+  # Outer loop stops at n-1: for the last team `(i+1):length(teams)` would be a
+  # *descending* sequence c(n+1, n), injecting phantom Toronto-vs-NA games.
+  for (i in seq(length(teams) - 1L)) {
+    for (j in (i + 1L):length(teams)) {
+      g <- g + 1L
+      games[[g]] <- mk_sim(teams[i], teams[j], 1, g)
+    }
+  }
+
+  res <- as.data.frame(sim_engine(
+    all_season = do.call(rbind, games),
+    nsims = 2
+  ))
+  s1 <- res[
+    res$SimNo == 1,
+    c(
+      "Team",
+      "Rank",
+      "ConfRank",
+      "DivRank",
+      "Playoffs",
+      "Wildcard"
+    )
+  ] |>
+    dplyr::arrange(.data$Team)
+
+  # Points order (Rangers > Flyers > Devils > Islanders > Hurricanes >
+  # Capitals) differs from the alphabetical row order, so assert per team.
+  # Every rank is criteria-separated, so all values are deterministic.
+  expect_equal(
+    unname(s1[["Rank"]]),
+    c(5L, 3L, 4L, 1L, 2L, 6L) # s1 rows: CAR, NJ, NYI, NYR, PHI, WSH
+  )
+  expect_equal(unname(s1[["ConfRank"]]), unname(s1[["Rank"]]))
+  expect_equal(unname(s1[["DivRank"]]), unname(s1[["Rank"]]))
+  # Top-3 divisional + wildcard promotions (numbers <= 2): all but last qualify.
+  expect_equal(
+    as.integer(unname(s1[["Playoffs"]])),
+    c(1L, 1L, 1L, 1L, 1L, 0L)
+  )
+  expect_equal(
+    unname(s1[["Wildcard"]]),
+    c(2, 100, 1, 100, 100, 3)
+  )
+})
+
+test_that("batch rank matches per-sim on a tied fixture (#94)", {
+  # Same inputs through both implementations: the batch path must reproduce
+  # .rank_by_tiebreakers() when teams are exactly tied and H2H decides.
+  points <- matrix(c(4L, 4L), nrow = 1)
+  gp <- matrix(c(3L, 3L), nrow = 1)
+  w <- matrix(c(2L, 2L), nrow = 1)
+  otw <- matrix(c(1L, 1L), nrow = 1)
+  sow <- matrix(c(0L, 0L), nrow = 1)
+  h2h <- matrix(c(4L, 0L), nrow = 1)
+
+  df <- data.frame(
+    Team = c("A", "B"),
+    Points = 4,
+    GP = 3,
+    W = 2,
+    OTW = 1,
+    SOW = 0
+  )
+  games <- data.frame(
+    HomeTeam = c("A", "B"),
+    AwayTeam = c("B", "A"),
+    Date = as.Date(c("2025-11-01", "2026-01-01")),
+    home_points = c(2L, 0L),
+    away_points = c(0L, 2L)
+  )
+
+  expect_equal(
+    unname(.rank_by_tiebreakers_batch(points, gp, w, otw, sow, h2h)[1, ]),
+    .rank_by_tiebreakers(df, games = games)
+  )
+})
+
 test_that("sim_engine handles a full-season-sized schedule", {
   set.seed(42)
   teams <- HockeyModel::teamColours$Team

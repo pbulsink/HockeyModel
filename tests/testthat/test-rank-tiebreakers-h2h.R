@@ -41,6 +41,49 @@ test_that("multi-way H2H percentage excludes odd games from the denominator (#94
   expect_true(r[1] < r[3])
 })
 
+test_that("odd-meeting exclusion uses Date, not row order (#94)", {
+  # A and B meet three times; the venue hosting two meetings is A. The
+  # earliest meeting at that venue is the first game chronologically — placed
+  # last in this deliberately unsorted frame — so it must be the one dropped.
+  games <- data.frame(
+    HomeTeam = c("A", "B", "A"),
+    AwayTeam = c("B", "A", "B"),
+    Date = as.Date(c("2026-01-05", "2025-11-08", "2025-11-01")),
+    home_points = c(2L, 2L, 2L), # A wins both of its hosted meetings
+    away_points = c(0L, 0L, 0L)
+  )
+  df <- data.frame(
+    Team = c("A", "B"),
+    Points = 4,
+    GP = 3,
+    W = 2,
+    OTW = 0,
+    SOW = 0
+  )
+
+  # The exclusion ties the H2H (both keep one win each), so the final order is
+  # a random draw — only permutation validity can be asserted.
+  r <- .rank_by_tiebreakers(df, games = games)
+  expect_equal(sort(r), c(1L, 2L))
+
+  h <- HockeyModel:::.compute_h2h_points(df, games) # named by team
+  # Kept meetings: g1 (A wins) and g2 (B wins); the earliest meeting at the
+  # extra venue — g3, last in row order — is dropped. Each team therefore
+  # keeps exactly one win: 2 H2H points apiece.
+  expect_equal(unname(h["A"]), 2L)
+  expect_equal(unname(h["B"]), 2L)
+
+  # Row order must not change the excluded game: with rows reversed, a
+  # row-order chronology would drop g1 (the first row) and leave A at 4 —
+  # wrong. The Date-based selection is invariant to it.
+  h_rev <- HockeyModel:::.compute_h2h_points(
+    df,
+    games[rev(seq_len(nrow(games))), ]
+  )
+  expect_equal(unname(h_rev["A"]), 2L)
+  expect_equal(unname(h_rev["B"]), 2L)
+})
+
 test_that("no-tie input ranks deterministically by the criteria (fast path)", {
   # Every team separates on the first five criteria, so no head-to-head is
   # consulted and the order must be fixed (no random-draw dependence).
