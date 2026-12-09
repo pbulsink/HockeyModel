@@ -229,7 +229,6 @@ test_that("dcPredictMultipleDays warns when falling back from loopless_sim (#68)
     .update_dc_nhl = function(...) {
       list(m = NULL, rho = 0, beta = 1, eta = 1, k = 1)
     },
-    .getNumGames = function(...) 82,
     loopless_sim = function(...) stop("simulated cluster failure"),
     remainderSeasonDC = function(...) {
       list(
@@ -241,6 +240,7 @@ test_that("dcPredictMultipleDays warns when falling back from loopless_sim (#68)
           minPoints = 160,
           meanWins = 15,
           maxWins = 30,
+          meanGP = 82,
           Presidents = 0,
           meanRank = 8,
           bestRank = 1,
@@ -324,6 +324,7 @@ test_that("loopless_sim returns summary and raw results", {
       data.frame(
         SimNo = rep(1, length(teams)),
         Team = teams,
+        GP = rep(1, length(teams)),
         W = rep(1, length(teams)),
         OTW = rep(0, length(teams)),
         SOW = rep(0, length(teams)),
@@ -529,14 +530,14 @@ test_that("dcPredictMultipleDays plots the point likelihood exactly once for tod
     .update_dc_nhl = function(...) {
       list(m = NULL, rho = 0, beta = 1, eta = 1, k = 1)
     },
-    .getNumGames = function(...) 82,
     loopless_sim = function(...) {
       teams <- c("Team A", "Team B")
       list(
         summary_results = data.frame(
           Team = teams,
           Playoffs = 0.5,
-          meanPoints = 180
+          meanPoints = 180,
+          meanGP = 82
         ),
         raw_results = data.frame(SimNo = 1:2, Team = rep(teams, each = 2))
       )
@@ -596,14 +597,14 @@ test_that("dcPredictMultipleDays(likelihood_graphic = FALSE) never plots (#106)"
     .update_dc_nhl = function(...) {
       list(m = NULL, rho = 0, beta = 1, eta = 1, k = 1)
     },
-    .getNumGames = function(...) 82,
     loopless_sim = function(...) {
       teams <- c("Team A", "Team B")
       list(
         summary_results = data.frame(
           Team = teams,
           Playoffs = 0.5,
-          meanPoints = 180
+          meanPoints = 180,
+          meanGP = 82
         ),
         raw_results = data.frame(SimNo = 1:2, Team = rep(teams, each = 2))
       )
@@ -656,35 +657,48 @@ test_that("dcPredictMultipleDays(likelihood_graphic = FALSE) never plots (#106)"
 test_that(".valid_sim_points_pace rejects sub-2.15 league-average pace (#68)", {
   # A stable full-season NHL sim averages ~2.21 points per team-game (each game
   # awards 2 points, plus a bonus point for overtime). The #68 instability left
-  # the whole league well under that, so the guard rejects low paces.
-  good <- data.frame(Team = c("A", "B"), meanPoints = c(90, 92))
-  bad <- data.frame(Team = c("A", "B"), meanPoints = c(80, 78))
+  # the whole league well under that, so the guard rejects low paces. The pace
+  # is sum(meanPoints) / sum(meanGP) from the sim output itself.
+  good <- data.frame(
+    Team = c("A", "B"),
+    meanPoints = c(90, 92),
+    meanGP = c(41, 41)
+  )
+  bad <- data.frame(
+    Team = c("A", "B"),
+    meanPoints = c(80, 78),
+    meanGP = c(41, 41)
+  )
 
-  expect_true(.valid_sim_points_pace(good, games_per_team = 41))
-  expect_false(.valid_sim_points_pace(bad, games_per_team = 41))
-  expect_false(.valid_sim_points_pace(bad, games_per_team = 82))
+  expect_true(.valid_sim_points_pace(good))
+  expect_false(.valid_sim_points_pace(bad))
   # 176 / 82 = 2.146 -> reject; 177 / 82 = 2.159 -> accept (threshold 2.15)
-  expect_false(.valid_sim_points_pace(
-    data.frame(Team = "A", meanPoints = 176),
-    games_per_team = 82
-  ))
-  expect_true(.valid_sim_points_pace(
-    data.frame(Team = "A", meanPoints = 177),
-    games_per_team = 82
-  ))
+  expect_false(.valid_sim_points_pace(data.frame(
+    Team = "A",
+    meanPoints = 176,
+    meanGP = 82
+  )))
+  expect_true(.valid_sim_points_pace(data.frame(
+    Team = "A",
+    meanPoints = 177,
+    meanGP = 82
+  )))
 })
 
 test_that(".valid_sim_points_pace rejects malformed inputs", {
-  expect_false(.valid_sim_points_pace(NULL, 82))
-  expect_false(.valid_sim_points_pace(data.frame(x = 1), 82))
-  expect_false(.valid_sim_points_pace(
-    data.frame(meanPoints = 100),
-    games_per_team = 0
-  ))
-  expect_false(.valid_sim_points_pace(
-    data.frame(meanPoints = 100),
-    games_per_team = NA_real_
-  ))
+  expect_false(.valid_sim_points_pace(NULL))
+  expect_false(.valid_sim_points_pace(data.frame(x = 1)))
+  # Missing meanGP.
+  expect_false(.valid_sim_points_pace(data.frame(meanPoints = 100)))
+  # Zero / non-finite total games.
+  expect_false(.valid_sim_points_pace(data.frame(
+    meanPoints = 100,
+    meanGP = 0
+  )))
+  expect_false(.valid_sim_points_pace(data.frame(
+    meanPoints = 100,
+    meanGP = NA_real_
+  )))
 })
 
 test_that("dcPredictMultipleDays skips saving an implausible simulation (#68)", {
@@ -714,16 +728,25 @@ test_that("dcPredictMultipleDays skips saving an implausible simulation (#68)", 
     .update_dc_nhl = function(...) {
       list(m = NULL, rho = 0, beta = 1, eta = 1, k = 1)
     },
-    .getNumGames = function(...) 82,
     loopless_sim = function(...) {
       list(
-        summary_results = data.frame(Team = teams, meanPoints = c(60, 62)),
+        summary_results = data.frame(
+          Team = teams,
+          meanPoints = c(60, 62),
+          meanGP = c(41, 41)
+        ),
         raw_results = data.frame(SimNo = 1:2, Team = rep(teams, each = 2))
       )
     },
     # The legacy fallback also returns an implausible pace, so nothing is saved.
     remainderSeasonDC = function(...) {
-      list(summary_results = data.frame(Team = teams, meanPoints = c(61, 63)))
+      list(
+        summary_results = data.frame(
+          Team = teams,
+          meanPoints = c(61, 63),
+          meanGP = c(41, 41)
+        )
+      )
     },
     .package = "HockeyModel"
   )
@@ -757,19 +780,15 @@ test_that(".valid_todays_predictions reads the latest snapshot and gates (#68)",
   dir <- tempfile("valid-todays-test")
   dir.create(dir)
   saveRDS(
-    data.frame(Team = c("A", "B"), meanPoints = c(90, 92)),
+    data.frame(Team = c("A", "B"), meanPoints = c(90, 92), meanGP = c(41, 41)),
     file.path(dir, paste0(Sys.Date(), "-predictions.RDS"))
   )
 
-  local_mocked_bindings(
-    .getNumGames = function(...) 41,
-    .package = "HockeyModel"
-  )
   expect_true(.valid_todays_predictions(data_dir = dir))
 
   # Overwrite with an implausible snapshot.
   saveRDS(
-    data.frame(Team = c("A", "B"), meanPoints = c(60, 62)),
+    data.frame(Team = c("A", "B"), meanPoints = c(60, 62), meanGP = c(41, 41)),
     file.path(dir, paste0(Sys.Date(), "-predictions.RDS"))
   )
   expect_false(.valid_todays_predictions(data_dir = dir))

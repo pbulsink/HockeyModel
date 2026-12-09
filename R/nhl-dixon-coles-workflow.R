@@ -439,35 +439,34 @@ remainderSeasonDC <- function(
 #'
 #' @description Guards against the league-wide instability seen in #68, where a
 #'   faulty simulation left the whole league well below a realistic points pace.
-#'   Checks that the league-average projected points per team-game meets a
-#'   minimum threshold.
+#'   The pace is computed entirely from the simulation's own output: total
+#'   points over total games across teams (`sum(meanPoints) / sum(meanGP)`),
+#'   where `meanGP` is each team's mean games played from the sim (regulation
+#'   and extra-time results both award the winner 2 points). This needs no
+#'   network lookup.
 #'
-#' @param summary_results (`data.frame`) Simulation summary with a `meanPoints`
-#'   column.
-#' @param games_per_team (`numeric(1)`) Regular-season games each team plays.
+#' @param summary_results (`data.frame`) Simulation summary with `meanPoints`
+#'   and `meanGP` columns.
 #' @param min_ppg (`numeric(1)`) Minimum acceptable league-average points per
 #'   game. Defaults to 2.15 (an NHL season averages ~2.21 with overtime points).
 #'
 #' @returns (`logical(1)`) `TRUE` when the summary is plausible.
 #' @keywords internal
-.valid_sim_points_pace <- function(
-  summary_results,
-  games_per_team,
-  min_ppg = 2.15
-) {
+.valid_sim_points_pace <- function(summary_results, min_ppg = 2.15) {
   if (
     is.null(summary_results) ||
       !is.data.frame(summary_results) ||
-      !"meanPoints" %in% names(summary_results) ||
-      !is.numeric(games_per_team) ||
-      length(games_per_team) != 1 ||
-      !is.finite(games_per_team) ||
-      games_per_team <= 0
+      !all(c("meanPoints", "meanGP") %in% names(summary_results))
   ) {
     return(FALSE)
   }
 
-  ppg <- mean(summary_results$meanPoints, na.rm = TRUE) / games_per_team
+  total_gp <- sum(summary_results$meanGP, na.rm = TRUE)
+  if (!is.finite(total_gp) || total_gp <= 0) {
+    return(FALSE)
+  }
+
+  ppg <- sum(summary_results$meanPoints, na.rm = TRUE) / total_gp
   is.finite(ppg) && ppg >= min_ppg
 }
 
@@ -475,8 +474,7 @@ remainderSeasonDC <- function(
 #'
 #' @description Reads the most recent NHL prediction snapshot and applies
 #'   [.valid_sim_points_pace()]. Returns `FALSE` (without error) when no usable
-#'   snapshot exists or the game count can't be determined, so callers skip
-#'   posting rather than crash.
+#'   snapshot exists, so callers skip posting rather than crash.
 #'
 #' @param data_dir (`character(1)`) Directory of saved NHL prediction files.
 #' @param min_ppg (`numeric(1)`) Minimum acceptable league-average points per
@@ -485,7 +483,7 @@ remainderSeasonDC <- function(
 #' @keywords internal
 .valid_todays_predictions <- function(
   data_dir = getOption("HockeyModel.prediction.path", "./prediction_results"),
-  min_ppg = 2.15
+  min_ppg = 2.18
 ) {
   preds <- tryCatch(
     {
@@ -497,8 +495,7 @@ remainderSeasonDC <- function(
     },
     error = function(e) NULL
   )
-  games_per_team <- tryCatch(.getNumGames(), error = function(e) NA_real_)
-  .valid_sim_points_pace(preds, games_per_team, min_ppg = min_ppg)
+  .valid_sim_points_pace(preds, min_ppg = min_ppg)
 }
 
 #' Dixon-Coles predictions for a range of days (catch-up)
@@ -591,7 +588,7 @@ dcPredictMultipleDays <- function(
     # whole league below a realistic points pace, so don't save or post it.
     valid_sim <- !is.null(preds) &&
       "summary_results" %in% names(preds) &&
-      .valid_sim_points_pace(preds$summary_results, .getNumGames())
+      .valid_sim_points_pace(preds$summary_results)
     if (!valid_sim && !is.null(preds)) {
       cli::cli_warn(
         "Simulation for {.date {d}} produced an implausible league-average points pace (< 2.15 per game, #68); skipping it instead of saving/posting."
@@ -639,7 +636,7 @@ dcPredictMultipleDays <- function(
       if (
         !is.null(preds) &&
           "summary_results" %in% names(preds) &&
-          .valid_sim_points_pace(preds$summary_results, .getNumGames())
+          .valid_sim_points_pace(preds$summary_results)
       ) {
         message("Saving Prediction file...")
         saveRDS(
