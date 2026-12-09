@@ -498,6 +498,7 @@ test_that("loopless_sim runs exactly the requested number of simulations (#51)",
       data.frame(
         SimNo = seq_len(n),
         Team = "X",
+        GP = rep(1L, n),
         W = rep(1L, n),
         OTW = rep(0L, n),
         SOW = rep(0L, n),
@@ -573,6 +574,7 @@ test_that("loopless_sim parallel branch uses fixed-size chunks with unique SimNo
       data.frame(
         SimNo = seq_len(n) + as.integer(sim_offset),
         Team = "X",
+        GP = rep(1L, n),
         W = rep(1L, n),
         OTW = rep(0L, n),
         SOW = rep(0L, n),

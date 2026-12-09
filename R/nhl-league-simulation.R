@@ -238,6 +238,7 @@ simulateSeasonParallel <- function(
       minPoints = min(.data$Points, na.rm = TRUE),
       meanWins = mean(.data$W, na.rm = TRUE),
       maxWins = max(.data$W, na.rm = TRUE),
+      meanGP = mean(.data$GP, na.rm = TRUE),
       Presidents = sum(.data$Rank == 1) / dplyr::n(),
       meanRank = mean(.data$Rank, na.rm = TRUE),
       bestRank = min(.data$Rank, na.rm = TRUE),
@@ -461,6 +462,9 @@ loopless_sim <- function(
       minPoints = min(.data$Points, na.rm = TRUE),
       meanWins = mean(.data$W, na.rm = TRUE),
       maxWins = max(.data$W, na.rm = TRUE),
+      # Games played per team (kept by sim_engine) so the points-pace guard
+      # needs no season lookup (#110).
+      meanGP = mean(.data$GP, na.rm = TRUE),
       Presidents = sum(.data$Rank == 1) / dplyr::n(),
       meanRank = mean(.data$Rank, na.rm = TRUE),
       bestRank = min(.data$Rank, na.rm = TRUE),
@@ -699,6 +703,7 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
     dplyr::select(
       "SimNo",
       "Team",
+      "GP",
       "W",
       "OTW",
       "SOW",
