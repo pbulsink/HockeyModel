@@ -435,6 +435,72 @@ remainderSeasonDC <- function(
   return(summary_results)
 }
 
+#' Validate a season-simulation summary for plausibility
+#'
+#' @description Guards against the league-wide instability seen in #68, where a
+#'   faulty simulation left the whole league well below a realistic points pace.
+#'   Checks that the league-average projected points per team-game meets a
+#'   minimum threshold.
+#'
+#' @param summary_results (`data.frame`) Simulation summary with a `meanPoints`
+#'   column.
+#' @param games_per_team (`numeric(1)`) Regular-season games each team plays.
+#' @param min_ppg (`numeric(1)`) Minimum acceptable league-average points per
+#'   game. Defaults to 2.15 (an NHL season averages ~2.21 with overtime points).
+#'
+#' @returns (`logical(1)`) `TRUE` when the summary is plausible.
+#' @keywords internal
+.valid_sim_points_pace <- function(
+  summary_results,
+  games_per_team,
+  min_ppg = 2.15
+) {
+  if (
+    is.null(summary_results) ||
+      !is.data.frame(summary_results) ||
+      !"meanPoints" %in% names(summary_results) ||
+      !is.numeric(games_per_team) ||
+      length(games_per_team) != 1 ||
+      !is.finite(games_per_team) ||
+      games_per_team <= 0
+  ) {
+    return(FALSE)
+  }
+
+  ppg <- mean(summary_results$meanPoints, na.rm = TRUE) / games_per_team
+  is.finite(ppg) && ppg >= min_ppg
+}
+
+#' Validate today's saved NHL prediction snapshot
+#'
+#' @description Reads the most recent NHL prediction snapshot and applies
+#'   [.valid_sim_points_pace()]. Returns `FALSE` (without error) when no usable
+#'   snapshot exists or the game count can't be determined, so callers skip
+#'   posting rather than crash.
+#'
+#' @param data_dir (`character(1)`) Directory of saved NHL prediction files.
+#' @param min_ppg (`numeric(1)`) Minimum acceptable league-average points per
+#'   game.
+#' @returns (`logical(1)`) `TRUE` when the latest snapshot is plausible.
+#' @keywords internal
+.valid_todays_predictions <- function(
+  data_dir = getOption("HockeyModel.prediction.path", "./prediction_results"),
+  min_ppg = 2.15
+) {
+  preds <- tryCatch(
+    {
+      pdates <- .get_prediction_dates(data_dir)
+      if (length(pdates) == 0L) {
+        return(FALSE)
+      }
+      readRDS(file.path(data_dir, paste0(max(pdates), "-predictions.RDS")))
+    },
+    error = function(e) NULL
+  )
+  games_per_team <- tryCatch(.getNumGames(), error = function(e) NA_real_)
+  .valid_sim_points_pace(preds, games_per_team, min_ppg = min_ppg)
+}
+
 #' Dixon-Coles predictions for a range of days (catch-up)
 #'
 #' @description Backfills Dixon-Coles season projections for every date in
@@ -521,6 +587,18 @@ dcPredictMultipleDays <- function(
       }
     )
 
+    # Guard against league-wide instability (#68): a faulty run leaves the
+    # whole league below a realistic points pace, so don't save or post it.
+    valid_sim <- !is.null(preds) &&
+      "summary_results" %in% names(preds) &&
+      .valid_sim_points_pace(preds$summary_results, .getNumGames())
+    if (!valid_sim && !is.null(preds)) {
+      cli::cli_warn(
+        "Simulation for {.date {d}} produced an implausible league-average points pace (< 2.15 per game, #68); skipping it instead of saving/posting."
+      )
+      preds <- NULL
+    }
+
     if (!is.null(preds) && "summary_results" %in% names(preds)) {
       message("Saving Prediction file...")
       saveRDS(
@@ -558,7 +636,11 @@ dcPredictMultipleDays <- function(
           return(NULL)
         }
       )
-      if (!is.null(preds) && "summary_results" %in% names(preds)) {
+      if (
+        !is.null(preds) &&
+          "summary_results" %in% names(preds) &&
+          .valid_sim_points_pace(preds$summary_results, .getNumGames())
+      ) {
         message("Saving Prediction file...")
         saveRDS(
           preds$summary_results,
