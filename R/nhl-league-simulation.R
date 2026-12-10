@@ -79,15 +79,19 @@
 #'   simulation in `sim_ids`.
 #' @keywords internal
 .sim_batch <- function(sim_ids, odds_table, season_sofar = NULL) {
+  # season_sofar carries GameID for the played-game filter in
+  # simulateSeasonParallel(); the simulated games below keep theirs, and
+  # bind_rows() needs non-conflicting columns, so drop it here.
+  if (!is.null(season_sofar)) {
+    season_sofar$GameID <- NULL
+  }
   out <- lapply(sim_ids, function(i) {
     res <- .sim_odds_results(odds_table)
-    table <- buildStats(
-      dplyr::bind_cols(
-        season_sofar,
-        odds_table[, c("HomeTeam", "AwayTeam", "Date", "GameID")],
-        tibble::tibble(Result = res$Result)
-      )
-    )
+    # Overwrite the (placeholder) Result column before binding so the combined
+    # table has exactly one Result column.
+    sim_games <- odds_table[, c("HomeTeam", "AwayTeam", "Date", "GameID")]
+    sim_games$Result <- res$Result
+    table <- buildStats(dplyr::bind_rows(season_sofar, sim_games))
     table$SimNo <- i
     table
   })
@@ -113,12 +117,16 @@ simulateSeasonParallel <- function(
   progress = FALSE,
   params = NULL
 ) {
-  # Local schedule, so the lookup works offline (#87).
+  # Local schedule, so the lookup works offline (#87). `>=` matches
+  # loopless_sim(): the workflow passes `scores$Date < day`, and the season
+  # starts *on* getSeasonStartDate(), so a strict `>` drops opening-day games.
   if (!is.null(scores)) {
     season_sofar <- scores[
-      scores$Date > as.Date(getSeasonStartDate(schedule = schedule)),
+      scores$Date >= as.Date(getSeasonStartDate(schedule = schedule)),
     ]
-    season_sofar <- season_sofar[, c("Date", "HomeTeam", "AwayTeam", "Result")]
+    season_sofar <- season_sofar[,
+      c("Date", "HomeTeam", "AwayTeam", "Result", "GameID")
+    ]
   } else {
     season_sofar <- NULL
   }
@@ -131,6 +139,16 @@ simulateSeasonParallel <- function(
     params = params,
     odds = TRUE
   )
+
+  # `remainderSeasonDC(odds = TRUE)` builds odds from the *passed* schedule,
+  # which includes already-played games also present in `season_sofar`.
+  # Without this filter the two disagree on length and the per-sim bind below
+  # either errors on recycling or silently misaligns teams with results (#68).
+  if (!is.null(season_sofar) && "GameID" %in% names(season_sofar)) {
+    odds_table <- odds_table[
+      !(odds_table$GameID %in% season_sofar$GameID),
+    ]
+  }
 
   odds_table$HOT <- .extraTimeSolver(
     odds_table$HomeWin,
@@ -174,11 +192,12 @@ simulateSeasonParallel <- function(
           0.6 * in_home_et * away_sos +
           0.4 * in_away_et * away_sos +
           0.25 * in_away_et * away_ot
-        score_table <- dplyr::bind_cols(
-          season_sofar,
-          base_cols,
-          tibble::tibble(Result = Result)
-        )
+        # season_sofar keeps GameID for the played-game filter in
+        # simulateSeasonParallel(); bind_rows() needs non-conflicting columns
+        # and a single Result column (bind_cols() renames duplicates).
+        season_sofar$GameID <- NULL
+        sim_games <- cbind(base_cols, Result = Result)
+        score_table <- dplyr::bind_rows(season_sofar, sim_games)
         table <- buildStats(score_table)
         table$SimNo <- i
         table

@@ -655,10 +655,11 @@ test_that("dcPredictMultipleDays(likelihood_graphic = FALSE) never plots (#106)"
 # ============ league-wide points-pace guard (#68) ============
 
 test_that(".valid_sim_points_pace rejects sub-2.15 league-average pace (#68)", {
-  # A stable full-season NHL sim averages ~2.21 points per team-game (each game
+  # A stable full-season NHL sim averages ~2.21 points per game (each game
   # awards 2 points, plus a bonus point for overtime). The #68 instability left
   # the whole league well under that, so the guard rejects low paces. The pace
-  # is sum(meanPoints) / sum(meanGP) from the sim output itself.
+  # is 2 * sum(meanPoints) / sum(meanGP) from the sim output itself: the sums
+  # are per team-game (~1.11), and each game awards points to two teams.
   good <- data.frame(
     Team = c("A", "B"),
     meanPoints = c(90, 92),
@@ -666,21 +667,21 @@ test_that(".valid_sim_points_pace rejects sub-2.15 league-average pace (#68)", {
   )
   bad <- data.frame(
     Team = c("A", "B"),
-    meanPoints = c(80, 78),
+    meanPoints = c(42, 44),
     meanGP = c(41, 41)
   )
 
   expect_true(.valid_sim_points_pace(good))
   expect_false(.valid_sim_points_pace(bad))
-  # 176 / 82 = 2.146 -> reject; 177 / 82 = 2.159 -> accept (threshold 2.15)
+  # 2 * 88 / 82 = 2.146 -> reject; 2 * 89 / 82 = 2.171 -> accept (threshold 2.15)
   expect_false(.valid_sim_points_pace(data.frame(
     Team = "A",
-    meanPoints = 176,
+    meanPoints = 88,
     meanGP = 82
   )))
   expect_true(.valid_sim_points_pace(data.frame(
     Team = "A",
-    meanPoints = 177,
+    meanPoints = 89,
     meanGP = 82
   )))
 })
@@ -732,7 +733,7 @@ test_that("dcPredictMultipleDays skips saving an implausible simulation (#68)", 
       list(
         summary_results = data.frame(
           Team = teams,
-          meanPoints = c(60, 62),
+          meanPoints = c(30, 31),
           meanGP = c(41, 41)
         ),
         raw_results = data.frame(SimNo = 1:2, Team = rep(teams, each = 2))
@@ -743,7 +744,7 @@ test_that("dcPredictMultipleDays skips saving an implausible simulation (#68)", 
       list(
         summary_results = data.frame(
           Team = teams,
-          meanPoints = c(61, 63),
+          meanPoints = c(30, 32),
           meanGP = c(41, 41)
         )
       )
@@ -788,7 +789,7 @@ test_that(".valid_todays_predictions reads the latest snapshot and gates (#68)",
 
   # Overwrite with an implausible snapshot.
   saveRDS(
-    data.frame(Team = c("A", "B"), meanPoints = c(60, 62), meanGP = c(41, 41)),
+    data.frame(Team = c("A", "B"), meanPoints = c(30, 31), meanGP = c(41, 41)),
     file.path(dir, paste0(Sys.Date(), "-predictions.RDS"))
   )
   expect_false(.valid_todays_predictions(data_dir = dir))

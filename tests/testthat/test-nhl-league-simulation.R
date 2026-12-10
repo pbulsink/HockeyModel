@@ -44,6 +44,86 @@ test_that("todayOdds returns data frame or NULL", {
 })
 
 # ============ simulateSeasonParallel tests ============
+test_that("simulateSeasonParallel() drops played games from the odds table (#110)", {
+  # remainderSeasonDC(odds = TRUE) builds odds from the *passed* schedule,
+  # which may still contain already-played games. season_sofar carries those
+  # results, so unless the odds table is filtered by GameID the per-sim
+  # bind_cols() errors on recycling (or silently misaligned teams with results
+  # before tidyverse 1.1.0, #68).
+  local_mocked_bindings(
+    remainderSeasonDC = function(...) {
+      data.frame(
+        HomeTeam = c(
+          "Boston Bruins",
+          "Detroit Red Wings",
+          "Florida Panthers",
+          "Boston Bruins"
+        ),
+        AwayTeam = c(
+          "Detroit Red Wings",
+          "Florida Panthers",
+          "Boston Bruins",
+          "Florida Panthers"
+        ),
+        HomeWin = c(1, 1, 1, 1),
+        AwayWin = c(0, 0, 0, 0),
+        Draw = c(0, 0, 0, 0),
+        GameID = c(1L, 2L, 3L, 4L),
+        Date = as.Date("2025-11-01") + 0:3,
+        stringsAsFactors = FALSE
+      )
+    },
+    getSeasonStartDate = function(...) as.Date("2025-10-01"),
+    .package = "HockeyModel"
+  )
+  sched <- data.frame(
+    Home = c(
+      "Boston Bruins",
+      "Detroit Red Wings",
+      "Florida Panthers",
+      "Boston Bruins"
+    ),
+    Away = c(
+      "Detroit Red Wings",
+      "Florida Panthers",
+      "Boston Bruins",
+      "Florida Panthers"
+    ),
+    Date = as.Date("2025-11-01") + 0:3,
+    GameID = 1:4,
+    stringsAsFactors = FALSE
+  )
+  played <- data.frame(
+    Date = as.Date("2025-11-01"),
+    HomeTeam = "Boston Bruins",
+    AwayTeam = "Detroit Red Wings",
+    Result = 1,
+    GameID = 1L,
+    stringsAsFactors = FALSE
+  )
+  res <- simulateSeasonParallel(
+    scores = played,
+    schedule = sched,
+    nsims = 5,
+    cores = 1
+  )
+  expect_equal(nrow(res$summary_results), 3)
+  # Played game (BOS beat DET, GameID 1) is counted once, not re-simulated.
+  # All simulated games are home wins, so per sim: BOS 2-1-0, DET 1-1-0,
+  # FLA 1-2-0.
+  expect_equal(res$summary_results$meanGP, c(3, 2, 3))
+  expect_equal(
+    res$summary_results$meanPoints[res$summary_results$Team == "Boston Bruins"],
+    4
+  )
+  expect_equal(
+    res$summary_results$meanPoints[
+      res$summary_results$Team == "Detroit Red Wings"
+    ],
+    2
+  )
+})
+
 test_that("simulateSeasonParallel() sequential branch reuses precomputed HOT/AOT (#52)", {
   # The sequential branch historically called .extraTimeSolver() twice per
   # simulation even though odds_table$HOT/AOT are already computed once
