@@ -439,11 +439,11 @@ remainderSeasonDC <- function(
 #'
 #' @description Guards against the league-wide instability seen in #68, where a
 #'   faulty simulation left the whole league well below a realistic points pace.
-#'   The pace is computed entirely from the simulation's own output: total
-#'   points over total games across teams (`sum(meanPoints) / sum(meanGP)`),
-#'   where `meanGP` is each team's mean games played from the sim (regulation
-#'   and extra-time results both award the winner 2 points). This needs no
-#'   network lookup.
+#'   The pace is computed entirely from the simulation's own output: points per
+#'   game is twice total points over total team-games
+#'   (`2 * sum(meanPoints) / sum(meanGP)`), where `meanGP` is each team's mean
+#'   games played from the sim (regulation and extra-time results both award
+#'   the winner 2 points). This needs no network lookup.
 #'
 #' @param summary_results (`data.frame`) Simulation summary with `meanPoints`
 #'   and `meanGP` columns.
@@ -466,7 +466,10 @@ remainderSeasonDC <- function(
     return(FALSE)
   }
 
-  ppg <- sum(summary_results$meanPoints, na.rm = TRUE) / total_gp
+  # sum(meanPoints)/sum(meanGP) is points per *team*-game (~1.11); points per
+  # *game* (~2.2, the scale `min_ppg` is on) is twice that because each game
+  # awards points to two teams.
+  ppg <- 2 * sum(summary_results$meanPoints, na.rm = TRUE) / total_gp
   is.finite(ppg) && ppg >= min_ppg
 }
 
