@@ -235,8 +235,12 @@ There are two engines.
 - For each game, it calls `.sampleResult` `nsims` times, or repeats the known `Result` for played games.
 - Tallies W/OTW/SOW/L/OTL/SOL per team.
 - Points = 2·(W+OTW+SOW) + OTL + SOL.
-- Ranking:
-  - `Rank` = league rank by points, with **random tie-breaking** (no tiebreak criteria).
+- Ranking (#94): every simulation is ranked in one vectorized pass by the new
+  internal `.rank_by_tiebreakers_batch()` — points, point %, regulation wins,
+  ROW, ROSW, then pre-computed H2H (odd-game exclusion) for exact ties, random
+  draw last. A no-tie fast path skips H2H and the random draw when all teams
+  separate on the first five criteria. The per-pair H2H points are precomputed
+  vectorized across sims above (`h2h_m`), so only tied sims consult them.
   - `ConfRank` and `DivRank` are derived from it.
   - Playoffs = top 3 in each division plus the next 2 by `ConfRank` as wildcards (`Wildcard` 1/2; 100 or 0 means no wildcard).
 
@@ -254,7 +258,7 @@ File: `nhl-league-standings.R`. `buildStats(scores)` takes either goals plus `OT
 
 - Returns `Team, GP, Points, W, L, OTL, OTW, SOL, SOW, Rank, ConfRank, DivRank, Playoffs`. Here `W` means regulation wins only.
 - League `Rank` uses `order()` on, in sequence: −Points, −PointPercent, −W, −ROW (W+OTW), −ROSW (+SOW), then a random draw.
-  - This is not the official NHL order (RW, ROW, W, head-to-head, goal differential…) **(?)**.
+  - **Updated by #94:** the order now includes head-to-head points among tied clubs before the random draw, with odd-meeting exclusion and a multi-way percentage of available points. A no-tie fast path skips H2H + the random draw when all teams separate on the first five criteria; tie groups are keyed by packed numeric values (no string allocation). The H2H-from-games block lives in `.compute_h2h_points()`.
 - `ConfRank` and `DivRank` come from `Rank`.
 - Playoffs: `DivRank <= 3`, plus two wildcards per conference. See the wildcard bug in §14.
 
