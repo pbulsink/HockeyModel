@@ -1,10 +1,46 @@
 # Front-end daily summary: combined daily update/graphics/social workflow
 
+#' Is the NHL regular season within its final stretch?
+#'
+#' @description Counts league-wide remaining regular-season games against total
+#'   regular-season games in `schedule`, so the threshold is a fraction of all
+#'   games rather than a per-team count. Used to gate playoff series posts,
+#'   which are only meaningful once the season is nearly over (#114).
+#'
+#' @param schedule (`data.frame`) NHL schedule with `Date` and `GameType` columns.
+#' @param cutoff (`numeric(1)`) Maximum fraction of regular-season games that may
+#'   remain for the season to count as being in its final stretch.
+#' @param today (`Date`) Reference date; games dated after it are remaining.
+#' @returns (`logical(1)`).
+#' @keywords internal
+.in_final_stretch_nhl <- function(schedule, cutoff = 0.10, today = Sys.Date()) {
+  for (col in c("Date", "GameType")) {
+    if (!col %in% names(schedule)) {
+      cli::cli_abort(
+        "{.arg schedule} must contain a {.field {col}} column.",
+        call = rlang::caller_env()
+      )
+    }
+  }
+
+  rs <- schedule[schedule$GameType == "R", , drop = FALSE]
+  total_rs <- nrow(rs)
+  if (total_rs == 0) {
+    return(FALSE)
+  }
+
+  remaining_rs <- sum(rs$Date > today, na.rm = TRUE)
+  remaining_rs / total_rs <= cutoff
+}
+
+
 #' Daily functions, rolled into one call
 #'
 #' @param graphic_dir Directory for graphic files
 #' @param subdir subdirectory to `graphic_dir` for pace plots
 #' @param delay delay between .tweet posts
+#' @param force_playoff_posting When `TRUE`, post playoff series odds even when
+#'   the regular season is not within its final stretch (see #114).
 #' @returns (`data.frame`) A combined summary of every attempted social post
 #'   across the run (see `.summarize_post_results()` in `frontend-social.R`),
 #'   invisibly.
@@ -12,7 +48,8 @@
 .daily_summary_nhl <- function(
   graphic_dir = .default_nhl_graphics_dir(),
   subdir = "pace",
-  delay = stats::runif(1, min = 2, max = 6) * 60
+  delay = stats::runif(1, min = 2, max = 6) * 60,
+  force_playoff_posting = FALSE
 ) {
   if (inOffSeason(league = "NHL")) {
     if (
@@ -284,12 +321,14 @@
   }
 
   series <- getAPISeries()
-  if (
-    !is.na(series) &&
-      length(series) > 1 &&
-      nrow(series[series$Status == "Ongoing", ]) > 0
-  ) {
-    # TODO: Watch next spring to see if this goes ok
+  ongoing_series <- !is.null(series) &&
+    nrow(series[series$Status == "Ongoing", ]) > 0
+
+  # The bracket API fills round-1 matchups with real team names early in the
+  # season, so an ongoing series alone does not mean playoffs are near. Only
+  # post once the regular season is within its final stretch, or when forced
+  # (#114).
+  if (ongoing_series && (force_playoff_posting || .in_final_stretch_nhl(sc))) {
     message("Tweeting Series")
     post_results[[length(post_results) + 1]] <- tweetSeries(
       graphic_dir = graphic_dir,
@@ -319,6 +358,9 @@
 #'   `file.path(getOption("HockeyModel.prediction.path"), "pwhl_graphics")`.
 #' @param subdir (`character(1)`) Subdirectory to `graphic_dir` for pace plots.
 #' @param delay (`double(1)`) Delay between social-media posts in seconds.
+#' @param force_playoff_posting (`logical(1)`) When `TRUE`, the NHL workflow
+#'   posts playoff series odds even when the regular season is not within its
+#'   final stretch (see #114). Only affects the NHL branch.
 #' @param league (`character(1)` or `NULL`) Which league front-end to run. Can
 #'   be one of:
 #'   * `NULL` or `NA`: Run whichever leagues are currently active (regular
@@ -334,7 +376,8 @@ dailySummary <- function(
   graphic_dir = .default_nhl_graphics_dir(),
   subdir = "pace",
   delay = stats::runif(1, min = 2, max = 6) * 60,
-  league = NULL
+  league = NULL,
+  force_playoff_posting = FALSE
 ) {
   graphic_dir_missing <- missing(graphic_dir)
   leagues <- .resolve_frontend_leagues(league, active_only = TRUE)
@@ -351,7 +394,8 @@ dailySummary <- function(
           .default_nhl_graphics_dir()
         ),
         subdir = subdir,
-        delay = delay
+        delay = delay,
+        force_playoff_posting = force_playoff_posting
       ),
       error = function(e) {
         cli::cli_warn("NHL daily summary failed: {conditionMessage(e)}")
