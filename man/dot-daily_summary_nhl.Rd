@@ -7,7 +7,8 @@
 .daily_summary_nhl(
   graphic_dir = .default_nhl_graphics_dir(),
   subdir = "pace",
-  delay = stats::runif(1, min = 2, max = 6) * 60
+  delay = stats::runif(1, min = 2, max = 6) * 60,
+  force_playoff_posting = FALSE
 )
 }
 \arguments{
@@ -16,6 +17,9 @@
 \item{subdir}{subdirectory to \code{graphic_dir} for pace plots}
 
 \item{delay}{delay between .tweet posts}
+
+\item{force_playoff_posting}{When \code{TRUE}, post playoff series odds even when
+the regular season is not within its final stretch (see #114).}
 }
 \value{
 (\code{data.frame}) A combined summary of every attempted social post

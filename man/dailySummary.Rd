@@ -8,7 +8,8 @@ dailySummary(
   graphic_dir = .default_nhl_graphics_dir(),
   subdir = "pace",
   delay = stats::runif(1, min = 2, max = 6) * 60,
-  league = NULL
+  league = NULL,
+  force_playoff_posting = FALSE
 )
 }
 \arguments{
@@ -29,6 +30,10 @@ season or playoffs).
 \item \code{"nhl"}: Run the NHL workflow only.
 \item \code{"pwhl"}: Run the PWHL workflow only.
 }}
+
+\item{force_playoff_posting}{(\code{logical(1)}) When \code{TRUE}, the NHL workflow
+posts playoff series odds even when the regular season is not within its
+final stretch (see #114). Only affects the NHL branch.}
 }
 \value{
 For a single league, \code{NULL} (invisibly). For both leagues, a named

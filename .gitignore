@@ -56,3 +56,4 @@ reference/*.pdf
 !.posit/assistant/
 .posit/assistant/*
 !.posit/assistant/settings.json
+conversation-export.json

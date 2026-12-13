@@ -39,12 +39,24 @@
   cli::cli_inform("Creating PWHL graphics...")
 
   # ── Today's games ───────────────────────────────────────────────────────────
-  today_games <- pwhl_games_today(schedule = schedule)
+  today_games <- tryCatch(
+    pwhl_games_today(schedule = schedule),
+    error = function(e) {
+      cli::cli_warn("pwhl_games_today failed: {conditionMessage(e)}")
+      NULL
+    }
+  )
   if (!is.null(today_games) && nrow(today_games) > 0) {
-    today_plot <- plot_odds_today(
-      params = params,
-      schedule = schedule,
-      league = "PWHL"
+    today_plot <- tryCatch(
+      plot_odds_today(
+        params = params,
+        schedule = schedule,
+        league = "PWHL"
+      ),
+      error = function(e) {
+        cli::cli_warn("plot_odds_today failed: {conditionMessage(e)}")
+        NULL
+      }
     )
     if (!is.null(today_plot)) {
       grDevices::png(
@@ -76,10 +88,16 @@
       )
     }
 
-    today_table <- daily_odds_table(
-      params = params,
-      schedule = schedule,
-      league = "PWHL"
+    today_table <- tryCatch(
+      daily_odds_table(
+        params = params,
+        schedule = schedule,
+        league = "PWHL"
+      ),
+      error = function(e) {
+        cli::cli_warn("daily_odds_table failed: {conditionMessage(e)}")
+        NULL
+      }
     )
     if (!is.null(today_table)) {
       save_gt_as_png(

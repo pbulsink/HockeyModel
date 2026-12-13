@@ -300,13 +300,58 @@ getWeibullParams <- function(
   # reach the interior least-squares minimum (#103).
   # But negative range for beta / eta crashed PWHL fits, so .Machine$double.eps
   # is the next logical limit.
-  res <- stats::optim(
-    par = c(3, 1, 6),
-    fn = .DCoptimTheta.fast,
-    lower = c(.Machine$double.eps, .Machine$double.eps, -Inf),
-    # control = list(fnscale=-1),
-    method = "L-BFGS-B"
+  #
+  # The objective is a sum of squares over only a handful of goal totals
+  # (x = 1..6 for PWHL) whose empirical ratios span ~0.2 to ~2, so the surface
+  # is tiny and badly scaled. L-BFGS-B's numerical gradient across the
+  # shape>=0 boundary then drives beta -> 0 (the collapse #103 warned about)
+  # even though a far better interior minimum exists. Try several starts and
+  # keep the best; if L-BFGS-B still lands on the boundary, fall back to
+  # Nelder-Mead, which handles the small kinked surface far better.
+  starts <- list(c(3, 1, 6), c(1, 2, 0.05), c(2, 3, 1), c(4, 4, 4))
+  fits <- lapply(starts, function(st) {
+    tryCatch(
+      stats::optim(
+        par = st,
+        fn = .DCoptimTheta.fast,
+        lower = c(.Machine$double.eps, .Machine$double.eps, -Inf),
+        method = "L-BFGS-B"
+      ),
+      error = function(e) NULL
+    )
+  })
+  fits <- fits[!vapply(fits, is.null, logical(1))]
+  # A fit without a recorded objective value (e.g. a mocked optim) can't be
+  # ranked; treat it as infinitely bad so it is only used as a last resort.
+  fit_values <- vapply(
+    fits,
+    function(f) if (is.null(f$value) || length(f$value) == 0) Inf else f$value,
+    numeric(1)
   )
+  res <- fits[[which.min(fit_values)]]
+
+  if (res$par[1] < 0.1 || res$par[2] < 0.1) {
+    nm <- tryCatch(
+      stats::optim(
+        par = c(3, 1, 6),
+        fn = .DCoptimTheta.fast,
+        method = "Nelder-Mead"
+      ),
+      error = function(e) NULL
+    )
+    # Nelder-Mead is unbounded; only accept it if it stays in the Weibull
+    # domain (beta, eta > 0) and genuinely improves the fit. A missing value
+    # (e.g. a mocked optim) can't be compared, so don't accept it then.
+    if (
+      !is.null(nm) &&
+        isTRUE(nm$par[1] > 0) &&
+        isTRUE(nm$par[2] > 0) &&
+        !is.null(nm$value) &&
+        isTRUE(nm$value < res$value)
+    ) {
+      res <- nm
+    }
+  }
 
   # A fit pinned to the Weibull domain boundary (beta/eta ~ 0) makes every
   # dweibull diagonal weight ~ 0, so .prob_matrix() silently discards the tie

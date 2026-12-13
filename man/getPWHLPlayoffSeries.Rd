@@ -7,12 +7,15 @@
 getPWHLPlayoffSeries(season_id = NULL)
 }
 \arguments{
-\item{season_id}{(integer) PWHL season ID. Defaults to latest season.}
+\item{season_id}{(integer) PWHL season ID. Defaults to latest season, subject to the staleness check above.}
 }
 \value{
-A data frame with columns \code{HomeTeam}, \code{AwayTeam}, \code{HomeWins}, \code{AwayWins}, and \code{Status} ("Ongoing" or "Complete"), or \code{NULL} if no playoff series found.
+A data frame with columns \code{HomeTeam}, \code{AwayTeam}, \code{HomeWins}, \code{AwayWins}, and \code{Status} ("Ongoing" or "Complete"), or \code{NULL} if no playoff series found (including when the latest brackets belong to a finished season).
 }
 \description{
 Fetches ongoing playoff series from the PWHL HockeyTech API brackets endpoint.
 Returns a data frame compatible with \code{\link[=series_odds_table]{series_odds_table()}} and \code{\link[=plot_playoff_series_odds]{plot_playoff_series_odds()}}.
+When \code{season_id} is not supplied, the latest playoff season's brackets are used only if no
+later non-playoff season has started yet; once a new PWHL season is underway the previous
+season's (already finished) series are stale and \code{NULL} is returned instead.
 }

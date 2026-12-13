@@ -7,9 +7,10 @@
 DC_NU_PWHL
 }
 \description{
-\code{nu = 5} provides aggressive cross-season discounting for PWHL, reflecting
-the high year-to-year roster volatility from expansion drafts (older
-seasons carry little signal about the current roster).  Tune with
-\code{.tune_dc_weight(league = "PWHL")}.
+\code{nu = 1} provides some cross-season discounting for PWHL — halfway
+between the aggressive \code{5} (used historically to reflect expansion-draft
+roster churn) and the NHL's \code{0} (no discounting).  It still downweights
+older seasons for roster volatility but keeps more of the prior season's
+signal than \code{5} did.  Tune with \code{.tune_dc_weight(league = "PWHL")}.
 }
 \keyword{internal}

@@ -55,12 +55,13 @@ DC_UPSILON_PWHL <- 461.0156
 
 #' Default PWHL Dixon-Coles cross-season discounting exponent
 #'
-#' `nu = 5` provides aggressive cross-season discounting for PWHL, reflecting
-#' the high year-to-year roster volatility from expansion drafts (older
-#' seasons carry little signal about the current roster).  Tune with
-#' `.tune_dc_weight(league = "PWHL")`.
+#' `nu = 1` provides some cross-season discounting for PWHL — halfway
+#' between the aggressive `5` (used historically to reflect expansion-draft
+#' roster churn) and the NHL's `0` (no discounting).  It still downweights
+#' older seasons for roster volatility but keeps more of the prior season's
+#' signal than `5` did.  Tune with `.tune_dc_weight(league = "PWHL")`.
 #' @keywords internal
-DC_NU_PWHL <- 5
+DC_NU_PWHL <- 1
 
 # Back-to-back (b2b) adjustment constants.
 #
