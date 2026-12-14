@@ -32,7 +32,8 @@
       "sort *": "allow",
       "uniq *": "allow",
       "awk *": "allow",
-      "gh issue comment *": "allow"
+      "gh issue comment *": "allow",
+      "wc *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",

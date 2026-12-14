@@ -72,3 +72,7 @@ Odds CSVs (`20212022odds.csv`, `20222023odds.csv`, `dailyodds.csv`, `old_dailyod
 
 - [model-nhl](model-nhl.md), [model-pwhl](model-pwhl.md), [graphics-products](graphics-products.md)
 - NEWS rules: `news.md` (not yet written)
+
+Note: 
+
+Changes made to simulation code and that done in parallel needs a full devtools::install() to ensure that the latest code is being used. doSNOW loads the installed package for parallel backend by foreach, so changes made locally won't reflect to the spawned runners unless installed first. 
