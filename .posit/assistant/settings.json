@@ -33,7 +33,8 @@
       "uniq *": "allow",
       "awk *": "allow",
       "gh issue comment *": "allow",
-      "wc *": "allow"
+      "wc *": "allow",
+      "git stash pop *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",
