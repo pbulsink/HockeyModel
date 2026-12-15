@@ -32,7 +32,8 @@
       "sort *": "allow",
       "uniq *": "allow",
       "awk *": "allow",
-      "gh issue comment *": "allow"
+      "gh issue comment *": "allow",
+      "git ls-remote *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",
