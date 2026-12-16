@@ -34,7 +34,8 @@
       "awk *": "allow",
       "gh issue comment *": "allow",
       "wc *": "allow",
-      "git stash pop *": "allow"
+      "git stash pop *": "allow",
+      "gh pr create *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",
