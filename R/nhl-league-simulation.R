@@ -7,12 +7,19 @@
 #'   two-draw `res1`/`res2` scheme. Only the sampled columns are built here; the
 #'   invariant odds columns are not copied, so callers can reuse the same
 #'   `odds_table` across simulations without re-copying it each iteration.
-#'   The `odds_table` is produced by `remainderSeasonDC()`.
+#'   The `odds_table` is produced by `remainderSeasonDC()`. When the table
+#'   carries per-game expected goals (`lambda`/`mu`, attached in
+#'   `remainderSeasonDC(odds = TRUE)` for #108), a consistent pair of home/away
+#'   goal counts is drawn alongside each result: extra-time outcomes add one
+#'   goal to the OT/SO winner (picked with the game's own `OTwinHome` share) so
+#'   the goals stay coherent with the W/OTW/SOW tallies.
 #'
 #' @param odds_table (`data.frame`) Odds table with `HomeWin`, `HOT`, `AOT`
-#'   (and any other columns). Used for its row count and the per-game odds.
+#'   (and any other columns). Used for its row count and the per-game odds;
+#'   `lambda`/`mu`/`OTwinHome` enable goal sampling when present.
 #' @return `list(res1 = <double>, res2 = <double>, Result = <double>)` each of
-#'   length `nrow(odds_table)`.
+#'   length `nrow(odds_table)`, plus `HomeGoals`/`AwayGoals` (same length) when
+#'   the table carries expected goals.
 #' @keywords internal
 .sim_odds_results <- function(odds_table = remainderSeasonDC(odds = TRUE)) {
   res1 <- stats::runif(n = nrow(odds_table))
@@ -38,7 +45,31 @@
     0.6 * in_home_et * away_sos +
     0.4 * in_away_et * away_sos +
     0.25 * in_away_et * away_ot
-  return(list(res1 = res1, res2 = res2, Result = Result))
+
+  out <- list(res1 = res1, res2 = res2, Result = Result)
+
+  # Goal pairs consistent with the drawn result codes (#108). The sampler is
+  # only called when expected goals exist; played games (with real scores) are
+  # never in this table.
+  if (!is.null(odds_table$lambda)) {
+    g <- .sampleScoresBatch(
+      lambda = odds_table$lambda,
+      mu = odds_table$mu,
+      nsim = 1L
+    )
+    hg <- g$HomeGoals[, 1]
+    ag <- g$AwayGoals[, 1]
+    et <- Result %in% c(0.75, 0.6, 0.4, 0.25)
+    if (any(et)) {
+      home_win_et <- stats::runif(sum(et)) < odds_table$OTwinHome[et]
+      hg[et] <- hg[et] + as.integer(home_win_et)
+      ag[et] <- ag[et] + as.integer(!home_win_et)
+    }
+    out$HomeGoals <- hg
+    out$AwayGoals <- ag
+  }
+
+  return(out)
 }
 
 #' Split a simulation count into worker chunks
@@ -91,6 +122,17 @@
     # table has exactly one Result column.
     sim_games <- odds_table[, c("HomeTeam", "AwayTeam", "Date", "GameID")]
     sim_games$Result <- res$Result
+    # buildStats()'s goals branch needs OTStatus; derive it from the result
+    # code so the sampled goals and the W/OTW/SOW tallies agree (#108).
+    if (!is.null(res$HomeGoals)) {
+      sim_games$OTStatus <- dplyr::case_when(
+        res$Result %in% c(0.75, 0.25) ~ "OT",
+        res$Result %in% c(0.6, 0.4) ~ "SO",
+        TRUE ~ ""
+      )
+      sim_games$HomeGoals <- res$HomeGoals
+      sim_games$AwayGoals <- res$AwayGoals
+    }
     table <- buildStats(dplyr::bind_rows(season_sofar, sim_games))
     table$SimNo <- i
     table
@@ -121,12 +163,31 @@ simulateSeasonParallel <- function(
   # loopless_sim(): the workflow passes `scores$Date < day`, and the season
   # starts *on* getSeasonStartDate(), so a strict `>` drops opening-day games.
   if (!is.null(scores)) {
+    # HomeGoals/AwayGoals are kept so the goal-differential / total-goals
+    # tiebreakers (#108) can use real scores for played games; inputs without
+    # them get NA rows that contribute nothing to the GF/GA sums.
     season_sofar <- scores[
       scores$Date >= as.Date(getSeasonStartDate(schedule = schedule)),
     ]
-    season_sofar <- season_sofar[,
-      c("Date", "HomeTeam", "AwayTeam", "Result", "GameID")
-    ]
+    season_sofar <- season_sofar[, c(
+      "Date",
+      "HomeTeam",
+      "AwayTeam",
+      "Result",
+      "GameID",
+      intersect(c("HomeGoals", "AwayGoals"), names(season_sofar))
+    )]
+    for (col in setdiff(c("HomeGoals", "AwayGoals"), names(season_sofar))) {
+      season_sofar[[col]] <- NA_real_
+    }
+    # buildStats()'s goals branch keys W/OTW/SOW off OTStatus, which the raw
+    # scores table lacks; derive it from the result code so played rows bind
+    # cleanly with simulated ones (#108).
+    season_sofar$OTStatus <- ifelse(
+      season_sofar$Result %in% c(0.75, 0.25),
+      "OT",
+      ifelse(season_sofar$Result %in% c(0.6, 0.4), "SO", "")
+    )
   } else {
     season_sofar <- NULL
   }
@@ -160,6 +221,12 @@ simulateSeasonParallel <- function(
     odds_table$AwayWin,
     odds_table$Draw
   )[, 3]
+
+  # Home team's share of the extra-time outcomes (#108): precomputed here so
+  # the goal-consistency rule can pick the OT/SO winner with a single uniform
+  # draw per game. Carried on the table for both sampling paths, including the
+  # base-R-only parallel worker below.
+  odds_table$OTwinHome <- odds_table$HOT / (odds_table$HOT + odds_table$AOT)
 
   if (cores > 1 && requireNamespace("parallel", quietly = TRUE)) {
     # Worker body. doSNOW workers only see the *attached* package namespace,
@@ -197,6 +264,28 @@ simulateSeasonParallel <- function(
         # and a single Result column (bind_cols() renames duplicates).
         season_sofar$GameID <- NULL
         sim_games <- cbind(base_cols, Result = Result)
+        # Goals branch of buildStats() needs OTStatus + goal columns (#108);
+        # derived from the result code so both halves agree. Base-R only: the
+        # independent-Poisson sampler (two rpois per game, same construction as
+        # .sampleScoresBatch) is inlined because non-exported functions are not
+        # reliably callable from a doSNOW worker.
+        if (!is.null(odds_table$lambda)) {
+          hg <- stats::rpois(nrow(odds_table), odds_table$lambda)
+          ag <- stats::rpois(nrow(odds_table), odds_table$mu)
+          et <- Result %in% c(0.75, 0.6, 0.4, 0.25)
+          if (any(et)) {
+            home_win_et <- stats::runif(sum(et)) < odds_table$OTwinHome[et]
+            hg[et] <- hg[et] + as.integer(home_win_et)
+            ag[et] <- ag[et] + as.integer(!home_win_et)
+          }
+          sim_games$OTStatus <- ifelse(
+            Result %in% c(0.75, 0.25),
+            "OT",
+            ifelse(Result %in% c(0.6, 0.4), "SO", "")
+          )
+          sim_games$HomeGoals <- hg
+          sim_games$AwayGoals <- ag
+        }
         score_table <- dplyr::bind_rows(season_sofar, sim_games)
         table <- buildStats(score_table)
         table$SimNo <- i
@@ -378,18 +467,30 @@ loopless_sim <- function(
   ]
 
   if (nrow(season_sofar) > 0) {
+    # HomeGoals/AwayGoals are kept so `sim_engine()` can track GF/GA for the
+    # goal-differential / total-goals tiebreakers (#108); played rows carry
+    # real scores, unplayed (odds) rows get NA in the bind below. Inputs
+    # without the columns get NA rows that contribute nothing to the sums.
     season_sofar <- season_sofar[, c(
       "Date",
       "HomeTeam",
       "AwayTeam",
       "Result",
-      "GameID"
+      "GameID",
+      intersect(c("HomeGoals", "AwayGoals"), names(season_sofar))
     )]
+    for (col in setdiff(c("HomeGoals", "AwayGoals"), names(season_sofar))) {
+      season_sofar[[col]] <- NA_real_
+    }
     odds_table <- odds_table[!(odds_table$GameID %in% season_sofar$GameID), ]
     all_season <- dplyr::bind_rows(season_sofar, odds_table)
   } else {
     all_season <- odds_table
     all_season$Result <- NA
+    # No played games: every row is unplayed, so the goal columns come from
+    # the odds table's lambda/mu (NA goals would confuse the engine).
+    all_season$HomeGoals <- NA_real_
+    all_season$AwayGoals <- NA_real_
   }
 
   oddsseason <- .extraTimeSolver(
@@ -544,11 +645,26 @@ loopless_sim <- function(
 #' @param points, gp, w, otw, sow (`matrix`) One row per simulation, one column
 #'   per team: points, games played, and regulation / OT / SO win counts.
 #' @param h2h (`matrix` or `NULL`) Pre-computed head-to-head values in the same
-#'   layout; ignored when no sim has an exact five-criterion tie.
+#'   layout; consulted only for sims whose teams tie on all criteria that apply.
+#' @param gf, ga (`matrix` or `NULL`) Goals for/against per team per simulation
+#'   (same layout). When both are supplied, the goal-differential and total-
+#'   goals criteria (#108) extend every criterion set: a sim's "no ties" fast
+#'   path then tests duplicates on seven columns, and head-to-head is consulted
+#'   only for exact ties that survive all of them. When both are `NULL` the
+#'   behaviour is bit-identical to the five-criterion path.
 #' @return (`integer` matrix) Ranks (1 = best), one per team per simulation, in
 #'   the input layout.
 #' @keywords internal
-.rank_by_tiebreakers_batch <- function(points, gp, w, otw, sow, h2h = NULL) {
+.rank_by_tiebreakers_batch <- function(
+  points,
+  gp,
+  w,
+  otw,
+  sow,
+  h2h = NULL,
+  gf = NULL,
+  ga = NULL
+) {
   n_sims <- nrow(points)
   n_teams <- ncol(points)
 
@@ -559,46 +675,45 @@ loopless_sim <- function(
   neg_rw <- -(w + otw)
   neg_rs <- -(w + otw + sow)
 
+  # Goal criteria (#108), appended when both matrices are supplied. `NA` goals
+  # count as 0 so a partial season still ranks deterministically.
+  has_goals <- !is.null(gf) && !is.null(ga)
+  neg_gd <- neg_gfv <- NULL
+  if (has_goals) {
+    gf0 <- matrix(ifelse(is.na(gf), 0, gf), nrow = n_sims, byrow = TRUE)
+    ga0 <- matrix(ifelse(is.na(ga), 0, ga), nrow = n_sims, byrow = TRUE)
+    neg_gd <- -(gf0 - ga0)
+    neg_gfv <- -gf0
+  }
+
   out <- matrix(0L, n_sims, n_teams)
   for (s in seq_len(n_sims)) {
-    # A duplicate row means two teams are tied on all five criteria. Testing it
-    # on the actual values (not a packed integer) keeps fractional point
-    # percentages exact.
-    if (
-      !anyDuplicated(cbind(
-        neg_pts[s, ],
-        neg_pp[s, ],
-        neg_w[s, ],
-        neg_rw[s, ],
-        neg_rs[s, ]
-      ))
-    ) {
-      out[s, ] <- order(order(
-        neg_pts[s, ],
-        neg_pp[s, ],
-        neg_w[s, ],
-        neg_rw[s, ],
-        neg_rs[s, ]
-      ))
+    base5 <- list(
+      neg_pts[s, ],
+      neg_pp[s, ],
+      neg_w[s, ],
+      neg_rw[s, ],
+      neg_rs[s, ]
+    )
+    # A duplicate row means two teams are tied on all criteria that apply.
+    # Testing it on the actual values (not a packed integer) keeps fractional
+    # point percentages exact; with goals supplied the test covers seven
+    # columns so goal-separated ties take the deterministic path too.
+    crit_s <- base5
+    if (has_goals) {
+      crit_s <- c(crit_s, list(neg_gd[s, ], neg_gfv[s, ]))
+    }
+    if (!anyDuplicated(do.call(cbind, crit_s))) {
+      # The outer order() converts "which team goes where" into each team's
+      # rank (1 = best); a bare single order would return positions, not ranks.
+      out[s, ] <- order(do.call(order, c(crit_s, list(stats::runif(n_teams)))))
     } else if (!is.null(h2h)) {
-      out[s, ] <- order(order(
-        neg_pts[s, ],
-        neg_pp[s, ],
-        neg_w[s, ],
-        neg_rw[s, ],
-        neg_rs[s, ],
-        -h2h[s, ],
-        stats::runif(n_teams)
-      ))
+      # Head-to-head separates only the teams still tied after it; a team pair
+      # separated by goals never sees its H2H value (their `eq` mask is zero).
+      ord_s <- c(crit_s, list(-h2h[s, ]))
+      out[s, ] <- order(do.call(order, c(ord_s, list(stats::runif(n_teams)))))
     } else {
-      out[s, ] <- order(order(
-        neg_pts[s, ],
-        neg_pp[s, ],
-        neg_w[s, ],
-        neg_rw[s, ],
-        neg_rs[s, ],
-        stats::runif(n_teams)
-      ))
+      out[s, ] <- order(do.call(order, c(base5, list(stats::runif(n_teams)))))
     }
   }
 
@@ -639,19 +754,47 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   aw <- all_season$AwayWin
   played_result <- all_season$Result
 
-  # Per-game result vectors (length nsims each) are collected in `home_res`
-  # and `away_res` lists, then aggregated into per-team totals. This avoids
-  # the 2*G*S row `long_season` intermediate the previous implementation
-  # built before `group_by(SimNo, Team)` summarisation.
+  # Goal columns for the goal-differential / total-goals tiebreakers (#108).
+  # `lambda`/`mu` are carried on unplayed rows by the engine's data prep (NA
+  # for played rows, whose real goals live in HomeGoals/AwayGoals); absent
+  # entirely when an external caller builds a Result-only table or passes a
+  # precomputed odds table without rates, in which case goal tracking is
+  # skipped — sampling unplayed games needs the Poisson rates.
+  has_goals <- "HomeGoals" %in%
+    names(all_season) &&
+    "AwayGoals" %in% names(all_season) &&
+    ("lambda" %in% names(all_season) || !any(is_unplayed))
+
   teamlist <- sort(unique(c(
     all_season$HomeTeam,
     all_season$AwayTeam
   )))
   home_idx <- match(all_season$HomeTeam, teamlist)
   away_idx <- match(all_season$AwayTeam, teamlist)
+  n_teams <- length(teamlist)
 
+  # Per-game result vectors (length nsims each) are collected in `home_res`
+  # and `away_res` lists; when goals are tracked, the per-game goal matrices
+  # below aggregate into per-team GF/GA. This avoids the 2*G*S row
+  # `long_season` intermediate the previous implementation built before
+  # `group_by(SimNo, Team)` summarisation.
   home_res <- vector("list", season_length)
   away_res <- vector("list", season_length)
+  home_goals <- matrix(NA_real_, nrow = season_length, ncol = nsims)
+  away_goals <- matrix(NA_real_, nrow = season_length, ncol = nsims)
+
+  unplayed_idx <- which(is_unplayed)
+  # One batched draw covers every unplayed game at once (four rpois per game);
+  # the per-game result codes are still drawn in row order exactly as before.
+  sampled_goals <- if (has_goals && length(unplayed_idx) > 0L) {
+    .sampleScoresBatch(
+      lambda = all_season$lambda[unplayed_idx],
+      mu = all_season$mu[unplayed_idx],
+      nsim = nsims
+    )
+  } else {
+    NULL
+  }
 
   for (i in seq_len(season_length)) {
     if (is_unplayed[i]) {
@@ -664,11 +807,56 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
         aw[i],
         size = nsims
       )
+      gpos_i <- match(i, unplayed_idx)
+      if (has_goals) {
+        hg <- sampled_goals$HomeGoals[gpos_i, ]
+        ag <- sampled_goals$AwayGoals[gpos_i, ]
+        # Consistency with the result code: an extra-time outcome means
+        # regulation ended level, so add one goal to that side's OT/SO winner.
+        # The winner split reuses this game's own HomeOT/HomeSO/AwayOT/AwaySO
+        # columns (the same probabilities .sampleResult() drew from), keeping
+        # GF/GA coherent with the W/OTW/SOW tallies (#108).
+        et <- r %in% c(0.75, 0.6, 0.4, 0.25)
+        if (any(et)) {
+          p_home_ot <- hot[i] + hso[i]
+          # Degenerate when the draw mass is zero: fall back to a coin flip.
+          p_home_ot <- ifelse(
+            p_home_ot > 0 & aot[i] + aso[i] > 0,
+            p_home_ot / (p_home_ot + aot[i] + aso[i]),
+            0.5
+          )
+          home_win_et <- stats::runif(nsims) < p_home_ot
+          hg[et] <- hg[et] + as.integer(home_win_et[et])
+          ag[et] <- ag[et] + as.integer(!home_win_et[et])
+        }
+        home_goals[i, ] <- hg
+        away_goals[i, ] <- ag
+      }
     } else {
       r <- rep(played_result[i], nsims)
+      if (has_goals && !is.na(all_season$HomeGoals[i])) {
+        # Real scores for played games: repeat across sims.
+        home_goals[i, ] <- all_season$HomeGoals[i]
+        away_goals[i, ] <- all_season$AwayGoals[i]
+      }
     }
     home_res[[i]] <- r
     away_res[[i]] <- 1 - r
+  }
+
+  # Per-team GF/GA from the goal matrices: sum HomeGoals over a team's home
+  # games and AwayGoals over its away games (NA rows — unplayed without lambda,
+  # or played without real scores — contribute nothing).
+  gf_m <- ga_m <- NULL
+  if (has_goals) {
+    gf_m <- matrix(0, nrow = n_teams, ncol = nsims)
+    ga_m <- matrix(0, nrow = n_teams, ncol = nsims)
+    for (g in seq_len(season_length)) {
+      if (!is.na(home_goals[g, 1])) {
+        gf_m[home_idx[g], ] <- gf_m[home_idx[g], ] + home_goals[g, ]
+        ga_m[away_idx[g], ] <- ga_m[away_idx[g], ] + away_goals[g, ]
+      }
+    }
   }
 
   # Map each team to the indices of games where it is home / away
@@ -772,7 +960,6 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   # Rows of `all_results` are team-major (Team = rep(teamlist, each = nsims)),
   # so a plain column-major fill gives one row per team, one column per sim —
   # matching the shape of the H2H matrices below.
-  n_teams <- length(teamlist)
   # One packed integer per row encodes all five criteria (strides are safe:
   # counts stay < ~1e3, so values fit well within double exactness), making
   # "tied on every criterion" a single equality test per team pair.
@@ -868,7 +1055,19 @@ sim_engine <- function(all_season, nsims, params = NULL, sim_offset = 0L) {
   otw_m <- t(matrix(all_results$OTW, nrow = n_teams, byrow = TRUE))
   sow_m <- t(matrix(all_results$SOW, nrow = n_teams, byrow = TRUE))
 
-  rank_m <- .rank_by_tiebreakers_batch(pts_m, gp_m, w_m, otw_m, sow_m, t(h2h_m))
+  # Goal matrices are team-major like `pts_m`; the batch ranker transposes in.
+  gf_out <- if (is.null(gf_m)) NULL else t(gf_m)
+  ga_out <- if (is.null(ga_m)) NULL else t(ga_m)
+  rank_m <- .rank_by_tiebreakers_batch(
+    pts_m,
+    gp_m,
+    w_m,
+    otw_m,
+    sow_m,
+    t(h2h_m),
+    gf = gf_out,
+    ga = ga_out
+  )
   # `rank_m` is sim-major (n_sims x n_teams); `all_results` rows are team-major
   # (rep(teamlist, each = nsims)), so a plain column-major read — no transpose —
   # lines up team t's sims in order. Transposing here scrambled ranks whenever

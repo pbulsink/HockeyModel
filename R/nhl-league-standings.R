@@ -25,9 +25,22 @@
 #'   row of `df`. Used as-is in place of `games`; supplied by `sim_engine()`,
 #'   which sums per-game result vectors directly to avoid materializing a
 #'   games-by-sims table. Ignored when `NULL`.
+#' @param gf (`numeric` or `NULL`) Total goals scored, one per row of `df`.
+#'   With `ga`, inserts the two final official criteria — goal differential and
+#'   total goals scored (#108) — between head-to-head and the random draw. Both
+#'   must be supplied together; `NA` entries are treated as 0. When both are
+#'   `NULL` the order is bit-identical to the five-criterion path.
+#' @param ga (`numeric` or `NULL`) Total goals against, one per row of `df`. See
+#'   `gf`.
 #' @return (`integer`) A vector of ranks, one per row, where 1 is best.
 #' @keywords internal
-.rank_by_tiebreakers <- function(df, games = NULL, h2h = NULL) {
+.rank_by_tiebreakers <- function(
+  df,
+  games = NULL,
+  h2h = NULL,
+  gf = NULL,
+  ga = NULL
+) {
   n <- nrow(df)
   points <- df$Points
   gp <- df$GP
@@ -35,42 +48,62 @@
   row_wins <- w + df$OTW
   rosow <- w + df$OTW + df$SOW
 
+  # Goal criteria (#108): goal differential then total goals scored, inserted
+  # between head-to-head and the random draw. NA goals count as 0 so a partial
+  # table still ranks; both NULL keeps today's five-criterion order exactly.
+  has_goals <- !is.null(gf) && !is.null(ga)
+  goal_diff <- gfv <- NULL
+  if (has_goals) {
+    gf0 <- ifelse(is.na(gf), 0, gf)
+    ga0 <- ifelse(is.na(ga), 0, ga)
+    goal_diff <- gf0 - ga0
+    gfv <- gf0
+  }
+
   # One numeric column per criterion, so "tied on all five" reduces to a
   # single duplicate-row test. A matrix is used (not a packed integer) so the
   # comparison stays exact for fractional point percentages.
   crit <- cbind(points, points / gp, w, row_wins, rosow)
 
+  # Each criterion is a separate order() argument; the random draw only breaks
+  # ties that survive every criterion above it.
+  ord <- list(-points, -crit[, 2], -w, -row_wins, -rosow)
+
+  # The outer order() in every return path converts "which team goes where"
+  # into each row's rank (1 = best); a bare single order would return positions.
+
   if (!is.null(games)) {
     h2h <- .compute_h2h_points(df, games)
   } else if (is.null(h2h)) {
-    # No H2H data: exact ties fall through to the random draw below.
-    return(order(order(-points, -crit[, 2], -w, -row_wins, -rosow)))
+    # No H2H data: exact ties fall through to the random draw below. The goal
+    # criteria (#108) are appended before that draw when available.
+    if (has_goals) {
+      ord <- c(ord, list(-goal_diff, -gfv))
+    }
+    return(order(do.call(order, c(ord, list(stats::runif(n))))))
   }
 
   # Fast path: no two teams tie on all five criteria, so head-to-head is never
   # consulted and no random draw is needed (deterministic order). This skips
   # both the H2H computation and a per-row uniform for every simulation that
-  # has no ties — the common case at league scale.
+  # has no ties — the common case at league scale. Goal criteria are appended
+  # when supplied, so teams separated by goals alone still get a fixed order.
   if (!anyDuplicated(crit)) {
-    return(order(order(
-      -crit[, 1],
-      -crit[, 2],
-      -crit[, 3],
-      -crit[, 4],
-      -crit[, 5]
-    )))
+    if (has_goals) {
+      ord <- c(ord, list(-goal_diff, -gfv))
+    }
+    return(order(do.call(order, ord)))
   }
 
-  order(order(
-    -points,
-    -crit[, 2],
-    -w,
-    -row_wins,
-    -rosow,
-    -h2h,
-    # random draw only breaks exact ties, so tied teams don't always rank in input order
-    stats::runif(n)
-  ))
+  # A duplicate on the first five criteria means head-to-head is consulted
+  # before the goal criteria — the official order is H2H (criterion 5), then
+  # goal differential and total goals (6–7). The random draw only breaks ties
+  # that survive all of it, so tied teams don't always rank in input order.
+  ord <- c(ord, list(-h2h))
+  if (has_goals) {
+    ord <- c(ord, list(-goal_diff, -gfv))
+  }
+  order(do.call(order, c(ord, list(stats::runif(n)))))
 }
 
 #' Compute head-to-head points from a games table
@@ -213,6 +246,35 @@ buildStats <- function(scores) {
 
   # remainderSeasonDC(nsims=10, cores=1, scores=scor, schedule = sched, regress = TRUE) testing passes results instead of home & Away goals
   if ("HomeGoals" %in% colnames(scores)) {
+    # Rows without scores (odd inputs; #108) would be dropped from the goal
+    # comparisons below, so synthesize minimal scorelines consistent with their
+    # Result code — real rows pass through unchanged, and the synthetic lines
+    # also carry a defensible contribution to GF/GA.
+    no_goals <- is.na(scores$HomeGoals) | is.na(scores$AwayGoals)
+    if (any(no_goals)) {
+      res <- scores$Result
+      have_res <- no_goals & !is.na(res)
+      scores$HomeGoals[have_res] <- dplyr::case_when(
+        res == 1 ~ 1L,
+        res %in% c(0.75, 0.6) ~ 2L,
+        res %in% c(0.4, 0.25) ~ 1L,
+        TRUE ~ 0L
+      )[have_res]
+      scores$AwayGoals[have_res] <- dplyr::case_when(
+        res == 0 ~ 1L,
+        res %in% c(0.4, 0.25) ~ 2L,
+        res %in% c(0.75, 0.6) ~ 1L,
+        TRUE ~ 0L
+      )[have_res]
+      # The W/OTW/SOW counts key off OTStatus as well; without it a synthetic
+      # 2-1 line would match no branch and drop the game from every tally.
+      scores$OTStatus[no_goals] <- dplyr::case_when(
+        res %in% c(0.75, 0.25) ~ "OT",
+        res %in% c(0.6, 0.4) ~ "SO",
+        TRUE ~ ""
+      )[no_goals]
+    }
+
     tmp1 <- scores |>
       dplyr::group_by(.data$HomeTeam) |>
       dplyr::summarise(
@@ -225,7 +287,12 @@ buildStats <- function(scores) {
         L = sum(.data$HomeGoals < .data$AwayGoals & .data$OTStatus == ""),
         P = as.numeric(
           .data$W * 2 + .data$OTW * 2 + .data$SOW * 2 + .data$OTL + .data$SOL
-        )
+        ),
+        # Goals feed the goal-differential / total-goals tiebreakers (#108);
+        # dropped from the output table before it is returned. na.rm keeps one
+        # scoreless played row from zeroing a whole team's tally.
+        GF = sum(.data$HomeGoals, na.rm = TRUE),
+        GA = sum(.data$AwayGoals, na.rm = TRUE)
       ) |>
       dplyr::ungroup()
     tmp2 <- scores |>
@@ -240,7 +307,10 @@ buildStats <- function(scores) {
         L = sum(.data$AwayGoals < .data$HomeGoals & .data$OTStatus == ""),
         P = as.numeric(
           .data$W * 2 + .data$OTW * 2 + .data$SOW * 2 + .data$OTL + .data$SOL
-        )
+        ),
+        # na.rm as in the home block above (#108).
+        GF = sum(.data$AwayGoals, na.rm = TRUE),
+        GA = sum(.data$HomeGoals, na.rm = TRUE)
       ) |>
       dplyr::ungroup()
   } else if ("Result" %in% colnames(scores)) {
@@ -317,9 +387,23 @@ buildStats <- function(scores) {
     away_points = 2L - home_points
   )
 
+  # Goal criteria for the tiebreaker (#108): computed only when goal columns
+  # exist (the Result-only branch has no goals, so both stay NULL and the
+  # criteria are inert). They feed Rank but never appear in the output.
+  gf_col <- ga_col <- NULL
+  if ("GF" %in% names(tmp1)) {
+    gf_col <- tmp1$GF + tmp2$GF
+    ga_col <- tmp1$GA + tmp2$GA
+  }
+
   # Ranked before the lazy pipeline: the tiebreaker reads whole columns and
   # returns a per-row vector, which dtplyr's scalar mutate can't recycle.
-  team_stats$Rank <- .rank_by_tiebreakers(team_stats, games = h2h_games)
+  team_stats$Rank <- .rank_by_tiebreakers(
+    team_stats,
+    games = h2h_games,
+    gf = gf_col,
+    ga = ga_col
+  )
 
   team_stats <- team_stats |>
     dtplyr::lazy_dt() |>

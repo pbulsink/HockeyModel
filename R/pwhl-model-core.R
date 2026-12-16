@@ -289,18 +289,28 @@ pwhl_loopless_sim <- function(
   season_sofar <- season_sofar[!is.na(season_sofar$Result), ]
 
   if (nrow(season_sofar) > 0) {
+    # HomeGoals/AwayGoals are kept so the per-sim tally can track GF/GA for the
+    # goal-differential / total-goals tiebreakers (#108); played rows carry
+    # real scores, unplayed (odds) rows get NA in the bind below. Inputs
+    # without the columns get NA rows that contribute nothing to the sums.
     season_sofar <- season_sofar[, c(
       "Date",
       "HomeTeam",
       "AwayTeam",
       "Result",
-      "GameID"
+      "GameID",
+      intersect(c("HomeGoals", "AwayGoals"), names(season_sofar))
     )]
+    for (col in setdiff(c("HomeGoals", "AwayGoals"), names(season_sofar))) {
+      season_sofar[[col]] <- NA_real_
+    }
     odds_table <- odds_table[!(odds_table$GameID %in% season_sofar$GameID), ]
     all_season <- dplyr::bind_rows(season_sofar, odds_table)
   } else {
     all_season <- odds_table
     all_season$Result <- NA_real_
+    all_season$HomeGoals <- NA_real_
+    all_season$AwayGoals <- NA_real_
   }
 
   # Compute OT probabilities only for unscheduled games (Result is NA)
@@ -320,6 +330,37 @@ pwhl_loopless_sim <- function(
     all_season$HomeSO[future_mask] <- ot_probs[, 2] * 0.3141394
     all_season$AwaySO[future_mask] <- ot_probs[, 3] * 0.3141394
     all_season$AwayOT[future_mask] <- ot_probs[, 3] * 0.6858606
+
+    # Per-game expected goals for the unplayed games, consistent with the odds'
+    # b2b treatment (#108). The PWHL engine passes regress = FALSE, so there is
+    # no regression blend to match here.
+    xg <- .dcExpectedGoals(
+      home = all_season$HomeTeam[future_mask],
+      away = all_season$AwayTeam[future_mask],
+      params = params
+    )
+    # Full-context history (played + unplayed), matching the odds' own
+    # computation in remainderSeasonDC(): a team on two consecutive future
+    # days must get the b2b adjustment here too, so lambda/mu are exactly
+    # what produced HomeWin/AwayWin. A game can't flag itself — .b2b_flags()
+    # only looks at rows dated one day earlier.
+    b2b <- .b2b_flags(
+      games = all_season[future_mask, ],
+      history = all_season
+    )
+    if (any(b2b$home_b2b)) {
+      xg$lambda[b2b$home_b2b] <- xg$lambda[b2b$home_b2b] - B2B_HOME_NHL
+      xg$mu[b2b$home_b2b] <- xg$mu[b2b$home_b2b] + B2B_HOME_NHL
+    }
+    if (any(b2b$away_b2b)) {
+      xg$mu[b2b$away_b2b] <- xg$mu[b2b$away_b2b] - B2B_AWAY_NHL
+      xg$lambda[b2b$away_b2b] <- xg$lambda[b2b$away_b2b] + B2B_AWAY_NHL
+    }
+    all_season$lambda[future_mask] <- xg$lambda
+    all_season$mu[future_mask] <- xg$mu
+  } else {
+    all_season$lambda <- NA_real_
+    all_season$mu <- NA_real_
   }
 
   teamlist <- sort(unique(c(schedule$HomeTeam, schedule$AwayTeam)))
@@ -352,7 +393,20 @@ pwhl_loopless_sim <- function(
   all_results <- purrr::map_dfr(seq_len(nsims), function(sim) {
     sim_data <- all_season
     unknown <- is.na(sim_data$Result)
+
+    # Goal columns for the goal-differential / total-goals tiebreakers (#108).
+    # Played rows already carry real scores; unplayed rows draw a pair per sim.
+    home_goals <- sim_data$HomeGoals
+    away_goals <- sim_data$AwayGoals
     if (any(unknown)) {
+      g <- .sampleScoresBatch(
+        lambda = sim_data$lambda[unknown],
+        mu = sim_data$mu[unknown],
+        nsim = 1L
+      )
+      home_goals[unknown] <- g$HomeGoals[, 1]
+      away_goals[unknown] <- g$AwayGoals[, 1]
+
       sim_data$Result[unknown] <- purrr::pmap_dbl(
         sim_data[
           unknown,
@@ -370,38 +424,66 @@ pwhl_loopless_sim <- function(
           )
         }
       )
+
+      # Consistency with the drawn result code (#108): an extra-time outcome
+      # means regulation ended level, so add one goal to that side's OT/SO
+      # winner. The winner split reuses this game's own HomeOT/HomeSO/AwayOT/
+      # AwaySO columns (the same probabilities .sampleResult() drew from).
+      et <- sim_data$Result[unknown] %in% c(0.75, 0.6, 0.4, 0.25)
+      if (any(et)) {
+        uk <- which(unknown)[et]
+        p_home_et <- (sim_data$HomeOT + sim_data$HomeSO)[uk] /
+          (sim_data$HomeOT +
+            sim_data$HomeSO +
+            sim_data$AwayOT +
+            sim_data$AwaySO)[uk]
+        home_wins_et <- stats::runif(length(uk)) < p_home_et
+        home_goals[uk] <- home_goals[uk] + as.integer(home_wins_et)
+        away_goals[uk] <- away_goals[uk] + as.integer(!home_wins_et)
+      }
     }
 
     # Tally results for each team using 3-2-1-0 PWHL points system
     team_results <- purrr::map_dfr(teamlist, function(team) {
-      home_games <- sim_data[sim_data$HomeTeam == team, ]
-      away_games <- sim_data[sim_data$AwayTeam == team, ]
+      home_games_idx <- which(sim_data$HomeTeam == team)
+      away_games_idx <- which(sim_data$AwayTeam == team)
 
       pts <- sum(
-        (home_games$Result == 1) * 3, # regulation win: 3 pts
-        (home_games$Result == 0.75) * 2, # OT win: 2 pts
-        (home_games$Result == 0.6) * 2, # SO win: 2 pts
-        (home_games$Result == 0.25), # OT loss: 1 pt
-        (home_games$Result == 0.4), # SO loss: 1 pt
-        (away_games$Result == 0) * 3, # regulation win: 3 pts
-        (away_games$Result == 0.25) * 2, # OT win: 2 pts
-        (away_games$Result == 0.4) * 2, # SO win: 2 pts
-        (away_games$Result == 0.75), # OT loss: 1 pt
-        (away_games$Result == 0.6), # SO loss: 1 pt
+        (sim_data$Result[home_games_idx] == 1) * 3, # regulation win: 3 pts
+        (sim_data$Result[home_games_idx] == 0.75) * 2, # OT win: 2 pts
+        (sim_data$Result[home_games_idx] == 0.6) * 2, # SO win: 2 pts
+        (sim_data$Result[home_games_idx] == 0.25), # OT loss: 1 pt
+        (sim_data$Result[home_games_idx] == 0.4), # SO loss: 1 pt
+        (sim_data$Result[away_games_idx] == 0) * 3, # regulation win: 3 pts
+        (sim_data$Result[away_games_idx] == 0.25) * 2, # OT win: 2 pts
+        (sim_data$Result[away_games_idx] == 0.4) * 2, # SO win: 2 pts
+        (sim_data$Result[away_games_idx] == 0.75), # OT loss: 1 pt
+        (sim_data$Result[away_games_idx] == 0.6), # SO loss: 1 pt
         na.rm = TRUE
       )
       # regulation-only / OT / SO win counts feed the shared tiebreakers (#94)
-      wins <- sum(home_games$Result == 1, away_games$Result == 0, na.rm = TRUE)
+      wins <- sum(
+        sim_data$Result[home_games_idx] == 1,
+        sim_data$Result[away_games_idx] == 0,
+        na.rm = TRUE
+      )
       ot_wins <- sum(
-        home_games$Result == 0.75,
-        away_games$Result == 0.25,
+        sim_data$Result[home_games_idx] == 0.75,
+        sim_data$Result[away_games_idx] == 0.25,
         na.rm = TRUE
       )
       so_wins <- sum(
-        home_games$Result == 0.6,
-        away_games$Result == 0.4,
+        sim_data$Result[home_games_idx] == 0.6,
+        sim_data$Result[away_games_idx] == 0.4,
         na.rm = TRUE
       )
+      # GF/GA feed the goal tiebreakers (#108): goals this team scored minus
+      # conceded across all its games. NA rows (played games without scores in
+      # odd fixtures) contribute nothing to the sums.
+      gf <- sum(home_goals[home_games_idx], na.rm = TRUE) +
+        sum(away_goals[away_games_idx], na.rm = TRUE)
+      ga <- sum(away_goals[away_games_idx], na.rm = TRUE) +
+        sum(home_goals[home_games_idx], na.rm = TRUE)
 
       data.frame(
         Team = team,
@@ -410,12 +492,15 @@ pwhl_loopless_sim <- function(
         W = wins,
         OTW = ot_wins,
         SOW = so_wins,
+        GF = gf,
+        GA = ga,
         GP = nrow(sim_data),
         stringsAsFactors = FALSE
       )
     })
 
-    # Shared NHL/PWHL tiebreakers incl. head-to-head (#71, #94). PWHL points
+    # Shared NHL/PWHL tiebreakers incl. head-to-head (#71, #94) and goal
+    # differential / total goals scored (#108). PWHL points
     # are not linear in the Result code (reg win = 3, OT/SO win = 2, extra-
     # time loss = 1), so each side's share is looked up from a fixed map.
     res_code <- as.character(sim_data$Result)
@@ -443,7 +528,9 @@ pwhl_loopless_sim <- function(
         Date = sim_data$Date,
         home_points = home_points,
         away_points = away_points
-      )
+      ),
+      gf = team_results$GF,
+      ga = team_results$GA
     )
     team_results$MakePlayoffs <- as.integer(team_results$Rank <= 4)
 

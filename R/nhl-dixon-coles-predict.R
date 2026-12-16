@@ -179,44 +179,36 @@ DCPredict <- function(
   return(out)
 }
 
-#' Vectorized Dixon-Coles odds
+#' Expected goals per game from the fitted model (shared helper) (#108)
 #'
-#' @description Computes home/draw/away win probabilities for many games at
-#'   once. The output is statistically identical to calling [DCPredict]
-#'   per game, but avoids the per-game function-call overhead that makes
-#'   `.todayDC()` / `remainderSeasonDC()` O(F) in function calls.
+#' @description Per-game `lambda` (home) and `mu` (away) from [stats::predict()]
+#'   on the fitted model, with the [.DCPredictErrorRecover()] fallback for new
+#'   or unseen teams and the regression-to-mean blend (`expected_mean`,
+#'   `season_percent`). This is *not* b2b-adjusted — callers that need it apply
+#'   [.apply_b2b()] (or their own variant) afterwards, matching how each odds
+#'   path has always treated its situational adjustment. Shared by
+#'   [.dcPredictVectorized()] and the simulation engines' data prep so the
+#'   expected goals carried on an odds table are exactly the ones that produced
+#'   its win probabilities (#108).
 #'
-#' @param home (`character(n)`) Home team name per game.
-#' @param away (`character(n)`) Away team name per game.
-#' @param params Pre-parsed Dixon-Coles parameter list (m, rho, beta, eta, k).
-#'   Must be the output of [.parse_dc_params()]; callers in the public entry
-#'   chain are responsible for parsing once (#47). `NULL` triggers a fallback
-#'   parse (for direct test calls).
-#' @param maxgoal (`integer(1)`) Maximum goals per team.
-#' @param expected_mean (`double` or `NULL`) Mean lambda/mu for regression.
-#' @param season_percent (`double` or `NULL`) Season completion fraction for
-#'   regression.
-#' @param draws (`logical(1)`) Whether to return a 3-column (home, draw, away)
-#'   matrix; if `FALSE`, returns a 2-column (home, away) matrix with the draw
-#'   probability distributed proportionally.
-#' @param home_b2b (`logical(n)`) Per-game flag for whether the home team is on
-#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_HOME_NHL`).
-#'   Defaults to all `FALSE`.
-#' @param away_b2b (`logical(n)`) Per-game flag for whether the away team is on
-#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_AWAY_NHL`).
-#'   Defaults to all `FALSE`.
-#' @returns (`matrix(n x 3)` or `matrix(n x 2)`) Probability columns.
+#' @param home (`character(n)`) Home team per game.
+#' @param away (`character(n)`) Away team per game.
+#' @param params Pre-parsed Dixon-Coles parameter list (m, rho, beta, eta, k);
+#'   `NULL` triggers a fallback parse.
+#' @param expected_mean (`double(1)` or `NULL`) League-average goals for the
+#'   regression blend.
+#' @param season_percent (`double(1)` or `NULL`) Season completion fraction for
+#'   the regression blend.
+#'
+#' @returns A named list with `lambda` and `mu`, each a numeric vector of
+#'   length `n`.
 #' @keywords internal
-.dcPredictVectorized <- function(
+.dcExpectedGoals <- function(
   home,
   away,
   params = NULL,
-  maxgoal = 10,
   expected_mean = NULL,
-  season_percent = NULL,
-  draws = TRUE,
-  home_b2b = FALSE,
-  away_b2b = FALSE
+  season_percent = NULL
 ) {
   if (is.null(params)) {
     params <- .parse_dc_params(params)
@@ -284,6 +276,66 @@ DCPredict <- function(
       (1 - 1 / 3 * season_percent) +
       expected_mean * (1 / 3 * season_percent)
   }
+
+  list(lambda = lam, mu = mu)
+}
+
+#' Vectorized Dixon-Coles odds
+#'
+#' @description Computes home/draw/away win probabilities for many games at
+#'   once. The output is statistically identical to calling [DCPredict]
+#'   per game, but avoids the per-game function-call overhead that makes
+#'   `.todayDC()` / `remainderSeasonDC()` O(F) in function calls.
+#'
+#' @param home (`character(n)`) Home team name per game.
+#' @param away (`character(n)`) Away team name per game.
+#' @param params Pre-parsed Dixon-Coles parameter list (m, rho, beta, eta, k).
+#'   Must be the output of [.parse_dc_params()]; callers in the public entry
+#'   chain are responsible for parsing once (#47). `NULL` triggers a fallback
+#'   parse (for direct test calls).
+#' @param maxgoal (`integer(1)`) Maximum goals per team.
+#' @param expected_mean (`double` or `NULL`) Mean lambda/mu for regression.
+#' @param season_percent (`double` or `NULL`) Season completion fraction for
+#'   regression.
+#' @param draws (`logical(1)`) Whether to return a 3-column (home, draw, away)
+#'   matrix; if `FALSE`, returns a 2-column (home, away) matrix with the draw
+#'   probability distributed proportionally.
+#' @param home_b2b (`logical(n)`) Per-game flag for whether the home team is on
+#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_HOME_NHL`).
+#'   Defaults to all `FALSE`.
+#' @param away_b2b (`logical(n)`) Per-game flag for whether the away team is on
+#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_AWAY_NHL`).
+#'   Defaults to all `FALSE`.
+#' @returns (`matrix(n x 3)` or `matrix(n x 2)`) Probability columns.
+#' @keywords internal
+.dcPredictVectorized <- function(
+  home,
+  away,
+  params = NULL,
+  maxgoal = 10,
+  expected_mean = NULL,
+  season_percent = NULL,
+  draws = TRUE,
+  home_b2b = FALSE,
+  away_b2b = FALSE
+) {
+  if (is.null(params)) {
+    params <- .parse_dc_params(params)
+  }
+  n <- length(home)
+
+  # Expected goals per game from the shared helper (#108): predict + error
+  # recovery + regression blend. The b2b adjustment below is applied on top,
+  # exactly as before.
+  xg <- .dcExpectedGoals(
+    home = home,
+    away = away,
+    params = params,
+    expected_mean = expected_mean,
+    season_percent = season_percent
+  )
+  lam <- xg$lambda
+  mu <- xg$mu
 
   # Back-to-back adjustment (#64), applied after the regression blend so this
   # fixed situational effect is not shrunk by `season_percent`. Mirrors the
@@ -949,6 +1001,53 @@ dcSample <- function(
   } else {
     return(as.vector(v_sr(hw, hot, hso, aso, aot, aw, size)))
   }
+}
+
+#' Sample goal pairs for games (approximate) (#108)
+#'
+#' @description Draws `nsim` home/away goal pairs per game from the *unadjusted*
+#'   Poisson components of the Dixon-Coles model: home goals ~
+#'   `Poisson(lambda)` and away goals ~ `Poisson(mu)` independently. The DC
+#'   score matrix itself is built from independent Poissons (the tau correction
+#'   only perturbs low scores), so this construction reproduces the implied
+#'   outcome probabilities far more faithfully than a shared-Poisson
+#'   construction — which, when `lambda` and `mu` differ, makes one side's win
+#'   impossible in regulation (`S + Pois(λ−μ) >= S`). Home/away goals are drawn
+#'   independently (no within-game correlation); that is immaterial for the
+#'   season-long GF/GA tallies these pairs feed. This deliberately does **not**
+#'   reproduce the Weibull tie-enhancement, so the implied outcome probabilities
+#'   deviate slightly from [.dcExpandedOdds()] — the accepted approximation
+#'   that lets the simulation engines track GF/GA for the goal-differential /
+#'   total-goals tiebreakers (#108).
+#'
+#' @param lambda (`numeric`) Home expected goals, one per game; `NA` rows get an
+#'   all-`NA` goal pair (engines only pass `NA` for games with real scores).
+#' @param mu (`numeric`) Away expected goals, one per game.
+#' @param nsim (`integer(1)`) Number of simulations to draw per game.
+#'
+#' @returns A list with `HomeGoals` and `AwayGoals`, each a matrix with one row
+#'   per game and one column per simulation (column *j* is simulation *j*'s goal
+#'   pair).
+#' @keywords internal
+.sampleScoresBatch <- function(lambda, mu, nsim) {
+  n <- length(lambda)
+  home_goals <- matrix(NA_integer_, nrow = n, ncol = nsim)
+  away_goals <- matrix(NA_integer_, nrow = n, ncol = nsim)
+
+  valid <- !is.na(lambda) & !is.na(mu)
+  if (!any(valid)) {
+    return(list(HomeGoals = home_goals, AwayGoals = away_goals))
+  }
+
+  orig <- which(valid) # original row positions for the valid games
+  lam <- lambda[valid]
+  muv <- mu[valid]
+  for (g in seq_along(lam)) {
+    home_goals[orig[g], ] <- stats::rpois(nsim, lam[g])
+    away_goals[orig[g], ] <- stats::rpois(nsim, muv[g])
+  }
+
+  list(HomeGoals = home_goals, AwayGoals = away_goals)
 }
 
 #' Expand DC odds into regulation/OT/SO result components

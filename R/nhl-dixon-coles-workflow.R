@@ -142,6 +142,7 @@
     home_b2b = b2b$home_b2b,
     away_b2b = b2b$away_b2b
   )
+
   if (draws) {
     preds$HomeWin <- odds[, "HomeWin"]
     preds$AwayWin <- odds[, "AwayWin"]
@@ -333,6 +334,44 @@ remainderSeasonDC <- function(
   odds_table$GameID <- as.numeric(odds_table$GameID)
 
   if (odds) {
+    # An empty remainder (season over) has no games to attach rates to, and
+    # .dcExpectedGoals() would error on zero rows — return it as before.
+    if (nrow(odds_table) == 0) {
+      return(odds_table)
+    }
+
+    # Attach the per-game expected goals that produced these odds (#108), so
+    # simulation engines can draw goal pairs consistent with the win
+    # probabilities without re-deriving them. The b2b flags below are built on
+    # the same full-context history as `.todayDC()`'s own computation, and the
+    # additive adjustment matches `.dcPredictVectorized()` exactly — so for
+    # every row lambda/mu are the values behind HomeWin/AwayWin/Draw. The
+    # regression blend is per-date (each game shrinks by its own day's season
+    # completion), mirroring the loop above.
+    season_percent_g <- if (regress) {
+      (remaining_length - as.integer(season_end_date - odds_table$Date)) /
+        season_length
+    } else {
+      NULL
+    }
+    xg <- .dcExpectedGoals(
+      home = odds_table$HomeTeam,
+      away = odds_table$AwayTeam,
+      params = params,
+      expected_mean = if (regress) expected_mean else NULL,
+      season_percent = season_percent_g
+    )
+    b2b_all <- .b2b_flags(games = odds_table, history = history)
+    if (any(b2b_all$home_b2b)) {
+      xg$lambda[b2b_all$home_b2b] <- xg$lambda[b2b_all$home_b2b] - B2B_HOME_NHL
+      xg$mu[b2b_all$home_b2b] <- xg$mu[b2b_all$home_b2b] + B2B_HOME_NHL
+    }
+    if (any(b2b_all$away_b2b)) {
+      xg$mu[b2b_all$away_b2b] <- xg$mu[b2b_all$away_b2b] - B2B_AWAY_NHL
+      xg$lambda[b2b_all$away_b2b] <- xg$lambda[b2b_all$away_b2b] + B2B_AWAY_NHL
+    }
+    odds_table$lambda <- xg$lambda
+    odds_table$mu <- xg$mu
     return(odds_table)
   }
 
