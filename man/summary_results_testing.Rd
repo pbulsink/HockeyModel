@@ -4,7 +4,9 @@
 \name{summary_results_testing}
 \alias{summary_results_testing}
 \title{Summary Results (Testing)
-A testing dataset from 2021 presesason. Not for regular use.}
+A snapshot of season simulation results from 2026-11-10, used as a stable
+testing fixture for \code{simulatePlayoffs()} and related functions. Not for
+regular use.}
 \format{
 a data frame
 }
@@ -13,6 +15,8 @@ summary_results_testing
 }
 \description{
 Summary Results (Testing)
-A testing dataset from 2021 presesason. Not for regular use.
+A snapshot of season simulation results from 2026-11-10, used as a stable
+testing fixture for \code{simulatePlayoffs()} and related functions. Not for
+regular use.
 }
 \keyword{datasets}
