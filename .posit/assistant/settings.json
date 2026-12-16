@@ -32,7 +32,9 @@
       "sort *": "allow",
       "uniq *": "allow",
       "awk *": "allow",
-      "gh issue comment *": "allow"
+      "gh issue comment *": "allow",
+      "git ls-remote *": "allow",
+      "gh pr list *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",
@@ -50,7 +52,8 @@
     },
     "edit": {
       "*.md": "allow",
-      "*.R": "allow"
+      "*.R": "allow",
+      "*.Rmd": "allow"
     },
     "executeCode": {
       "*": "allow"

@@ -221,7 +221,9 @@
 
 
 #' Summary Results (Testing)
-#' A testing dataset from 2021 presesason. Not for regular use.
+#' A snapshot of season simulation results from 2026-11-10, used as a stable
+#' testing fixture for `simulatePlayoffs()` and related functions. Not for
+#' regular use.
 #'
 #' @format a data frame
 "summary_results_testing"
