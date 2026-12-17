@@ -3,6 +3,7 @@
 export(DCPredict)
 export(accuracy)
 export(auc)
+export(clinchStatus)
 export(colourDelta)
 export(dailySummary)
 export(daily_odds_table)

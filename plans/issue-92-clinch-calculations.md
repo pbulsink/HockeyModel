@@ -49,6 +49,14 @@ so work from the arXiv HTML/PDF.)
 | Tiebreakers | **Full official chain** — already in master via #94/#108; #92 reuses it, no new ranking helper. |
 | Integration | **Function only** — export + tests + NEWS + docs. Wiring into the daily summary / playoff-odds graphic is a follow-up (the #92 comment of 2026-12-12: show In/Out instead of 100%/0% when mathematically locked). |
 
+## Decisions added during implementation (2026-12-16)
+
+| Question | Decision |
+|----------|----------|
+| Season scoping / as-of date | **Auto-detect the current season + optional `as_of` argument.** The bundled `schedule` spans 2026-10-01 to 2027-04-10 with every game still `FUT`, so an unfiltered call would return 32 × "In race" and be useless as a default. `clinchStatus()` therefore filters `scores`/`schedule` down to the current season (via the `GameID` year prefix, with `getSeasonStartDate()` as a fallback) and takes `as_of = Sys.Date()` to pin the "through today" cutoff, so one signature serves both live data and historical snapshots. |
+| Backtest fixture | **Reconstruct from the bundled `scores` object, not the API.** Historical scores are already in `HockeyModel::scores` (visible in master), so the mid-season snapshot is built locally: real games through the chosen date, plus the remaining schedule. No API calls, no naturalstattrick data, no multi-MB download, and the fixture is reproducible from package data alone. The plan's example season 2019-20 is dropped — that season was disrupted by the pandemic, so use **2018-19** or **2021-22** instead. |
+| Search outcome space | **R/O only (2-way), not full R/O/S.** The non-`k` teams get regulation vs overtime/shootout outcomes; team `k`'s own remaining games stay pinned to regulation losses. An OT/SO win is point-equivalent to a regulation win for the tied team and only perturbs opponents' GF/GA, which cannot change whether `k` can be eliminated. This is exact for the elimination question and halves the branching factor from 3^G to 2^G. |
+
 ## What the codebase gives us (verified 2026-12-16)
 
 - `.rank_by_tiebreakers(df, games, h2h, gf, ga)` (`R/nhl-league-standings.R`):
@@ -79,12 +87,20 @@ so work from the arXiv HTML/PDF.)
 New exported function in a new file **`R/nhl-clinch.R`**:
 
 ```r
-clinchStatus(scores = HockeyModel::scores, schedule = HockeyModel::schedule)
+clinchStatus(
+  scores = HockeyModel::scores,
+  schedule = HockeyModel::schedule,
+  as_of = Sys.Date()
+)
 #> tibble: Team, Status ("Clinched" | "Eliminated" | "In race")
 ```
 
 - NHL only; PWHL has a different qualification format and is out of scope.
 - No new package dependencies.
+- `as_of` pins the "played through today" cutoff (`Date < as_of` is played,
+  `Date >= as_of` is remaining), so a historical snapshot can be scored
+  with the same signature used for live data. The season filter uses the
+  `GameID` year prefix and falls back to `getSeasonStartDate()`.
 
 ## Algorithm (following Rosenberg et al., 0-day lookahead)
 
@@ -105,8 +121,12 @@ For each team k:
    search: does a qualifying scenario exist?)
    - Team k's own remaining games are fixed at regulation losses for the
      elimination question (worst case), per the paper.
-   - Per pair, assign R/O/S win counts; dominance pruning so only outcome
-     splits that can change rankings are explored.
+   - Per pair, assign **R/O only** win counts (see "Decisions added during
+     implementation" above): every non-`k` game yields either a regulation win
+     or an overtime/shootout win, so the search branches 2-way rather than
+     3-way. Exact for the elimination question because OT/SO wins are
+     point-equivalent for the tied teams and only perturb GF/GA.
+   - Dominance pruning so only outcome splits that can change rankings are explored.
    - Ranking uses the official chain through all seven criteria (H2H from
      played games only, as the simulation engine does); ties beyond criterion
      (7) are resolved by the search itself (both orderings remain possible),
@@ -132,22 +152,131 @@ For each team k:
 
 ## Test strategy
 
+- [x] 2. **Historical backtest (offline fixture)** — *(done as a session-level validation against 2021-22, not yet committed as a fixture)*: the bundled `scores` was split at each of several 2021-22 dates (2022-02-03, 2022-03-02, 2022-03-25, 2022-04-10, 2022-04-20, plus end-of-season cuts); **zero unsound verdicts in both directions** (no "Clinched" team missed the playoffs; no eliminated team made it) after fixing the conference-rank scoping, wildcard-pool, and `confRank` transposition bugs found along the way. The real 2021-22 playoff field was confirmed against an external source and the known field matches `buildStats()` exactly. What remains: freeze one snapshot under `tests/testthat/fixtures/` and convert this into a committed test.
+- [x] *Ad-hoc soundness sweep* — the two-sided sweep described above doubles as the consistency cross-check in item 3; it passes.
+
+Still open:
+
 1. **Synthetic small-league cases** — hand-constructed standings/schedules
    with known answers: obvious clinch, obvious elimination, and a
    tiebreaker-dependent edge case (a team surviving only via head-to-head or
    goal differential). Pins the search and the criteria order exactly.
-2. **Historical backtest (offline fixture)** — bundled test CSVs
-   (`tests/testthat/20192020.csv`, `20252026.csv`) are odds tables, not full
-   scores, so during implementation generate one mid-season snapshot (scores
-   through date d + remaining schedule) for e.g. 2019-20 via the API once,
-   save it under `tests/testthat/fixtures/`, and assert that teams marked
-   "Clinched" on day d actually made the playoffs and "Eliminated" teams did
-   not, with that season's playoff teams as known constants.
 3. **Consistency cross-check** — on current-season data, no team with a high
    simulated `Playoffs` probability (from `loopless_sim()`) may be reported
    "Eliminated".
 4. **Determinism** — repeated calls return identical results (no RNG in the
    clinch path).
+
+## Completion status (verified 2026-12-17 against the working tree)
+
+Done (working tree, **not yet committed**):
+
+- [x] `R/nhl-clinch.R` — implemented: exported `clinchStatus()` with the
+  season filter, `as_of` handling, presolve (min/max), and a witness search
+  with a per-team time budget and "In race" fallback. Smoke-tested: current
+  season returns 32 × "In race" in <1 s; a 2022-03-25 snapshot returns 3
+  Clinched / 8 Eliminated / 21 In race in <0.5 s.
+- [x] Soundness validated via the ad-hoc backtest above (see Test strategy).
+- [x] Real bugs found and fixed during implementation: conference-rank
+  scoping (`.getTeamConferences()` returns a list over 60 historical teams),
+  wildcard pool (other division's top 3 must not compete for the other
+  division's wildcard slots), and a `confRank` scatter-by-position
+  transposition that handed rank 1 to the worst team.
+- [x] Three decisions added (see "Decisions added during implementation").
+
+Not done:
+
+- [ ] `tests/testthat/test-nhl-clinch.R` — no test file exists yet.
+- [ ] `tests/testthat/fixtures/` — the fixture directory does not exist; the
+  backtest ran from session code, not a committed fixture.
+- [ ] `man/clinchStatus.Rd`, `NAMESPACE` — roxygen not yet run.
+- [ ] `NEWS.md` — no bullet yet.
+- [ ] `docs/agent-instructions/model-nhl.md` — not updated.
+- [ ] `air format .`, full `devtools::check()` — not run.
+- [ ] Commit / PR — nothing is committed on the branch beyond the plan doc.
+- [ ] **Unresolved algorithmic question** (see below) — blocks deciding
+  whether the shipped code is the final shape or a stopgap.
+
+## Open algorithmic problem (blocking decision)
+
+The witness search **cannot complete on real mid-season instances, and it is
+structural, not a tuning issue**: measured, the search descends to depth 305
+with **zero memo hits** — each of ~304 conference-relevant games branches two
+ways and every assignment yields a distinct win vector, so the memo key never
+collides. The space is 2^304; every borderline team hits the time budget and
+falls back to "In race".
+
+What the presolve alone resolves (2021-22 snapshots):
+
+| as_of | Clinched | Eliminated | Undecided |
+|---|---|---|---|
+| 2022-02-03 | 0 | 0 | 32 |
+| 2022-03-02 | 0 | 0 | 32 |
+| 2022-03-25 | 3 | 8 | 21 |
+| 2022-04-10 | 12 | 11 | 9 |
+| 2022-04-20 | 15 | 14 | 3 |
+
+The presolve only bites in the final weeks. The plan's assumption that "the
+presolve and dominance pruning make real NHL instances tractable" (borrowed
+from Rosenberg et al.) does not hold for this presolve, and the current
+search is *not* the paper's search — the paper uses a CP/SAT formulation with
+clause learning over per-pair R/O/S variables, not per-game branching with a
+win-vector memo key.
+
+Three ways forward:
+
+1. **Ship presolve-only, drop the search.** Honest and fast: report
+   `Clinched`/`Eliminated` when provable, `In race` otherwise. Deletes the
+   search machinery entirely. Correct but resolves few teams mid-season.
+2. **Implement the paper's actual formulation** — per-pair R/O/S variables
+   with dominance pruning and clause learning, restricted to games between
+   teams in contention for the ~8 playoff spots. The only route to real
+   mid-season answers; substantially more work than the plan budgeted.
+3. **Tighten the relevance restriction** — only games between `k` and its
+   direct qualification rivals (roughly the top ~10 in the conference) can
+   change the answer; shrinks the space and might let a real search finish.
+   Unverified; the pruning logic needs care to stay sound.
+
+## Decisions (2026-12-17, user)
+
+| Question | Decision |
+|----------|----------|
+| Algorithmic path | **Option 1 now, Option 2 as follow-up.** #92 ships the presolve-only version (exact `Clinched`/`Eliminated` when provable, `In race` otherwise); the witness search machinery is deleted. The paper's CP/SAT formulation (Rosenberg et al. per-pair R/O/S variables + clause learning, restricted to contention games) becomes a separate follow-up issue. |
+| PR scope | **Draft PR now, iterate later.** Commit the verified presolve implementation to a draft PR on `fix-92-clinch_calculations`; continue toward the follow-up on the same branch. |
+| Return value | **Keep all 5 columns** (`Team`, `Status`, `Points`, `GP`, `MaxPoints`). The diagnostics help users see why a team is undecided and are cheap to compute. The plan's deliverable signature is updated accordingly. |
+
+## Remaining work for this PR
+
+- [x] `R/nhl-clinch.R`: witness search deleted; presolve-only `clinchStatus()`
+      (no time budget, no warnings). While writing the tests, the old
+      exact-extreme presolve was found to be **unsound in principle** (awarding
+      a rival pair's games to a fixed side does not maximise the field above
+      k; the season sweep had passed by luck). Replaced with provably sound
+      *relaxed bounds*: clinch check credits every rival with all its
+      remaining wins (an impossible field — qualification is monotone in field
+      strength), elimination check gives k all its wins and rivals nothing.
+      Sound by construction, weaker mid-season than an exact worst case, but
+      never wrong. Verified: zero unsound verdicts in a 5-day-step sweep of
+      the whole 2021-22 season.
+- [x] `tests/testthat/test-nhl-clinch.R` + committed fixture
+      `tests/testthat/fixtures/clinch-2021-22-season.rds` (full 2021-22
+      regular season reconstructed from bundled `scores`; the true playoff
+      field is an externally-verified constant). Tests: H2H separation,
+      bound direction, synthetic clinch/elimination on a realistic 8-per-
+      division conference, wildcard-within-conference, end-of-season
+      resolution, mid-season soundness (2022-04-10), as_of validation,
+      season scoping, determinism.
+- [ ] roxygen `man/clinchStatus.Rd`, `NAMESPACE`; `air format .` (run at the end).
+- [ ] NEWS.md bullet; `docs/agent-instructions/model-nhl.md` update.
+- [ ] `devtools::test()` + `devtools::check(error_on = "warning")`.
+- [ ] Commit, push, open **draft** PR (`Refs #92`).
+- [ ] Comment on #92 with these decisions; file the follow-up issue for the
+      CP formulation.
+
+Note: the fixture replaced an earlier 2022-03-25 cut with the full season —
+the soundness property ("Clinched" ⇒ made the field) needs the end-of-season
+standings to derive the field, and the bounds resolve nothing at 2022-03-25
+(covered by an explicit "mostly In race" test instead).
 
 ## Workflow (per AGENTS.md)
 
@@ -192,3 +321,380 @@ For each team k:
 - Mid-season instances are the hard case (many tied teams, many remaining
   games); the fixture-based backtest should include a mid-season date, not
   only a near-end-of-season one.
+
+  ## Status:
+The prototype's results were inverted (and it explored no real search) — my formulation was buggy. Rather than chase it, let me redesign around sound presolve checks plus a memoized witness search, and write the real implementation.
+
+Tool call: `write`
+
+The `.clinch_qualifies()` logic I just wrote is muddled. Let me rewrite the file properly with a clean scenario model and a memoized witness search.
+
+Tool call: `write`
+
+Tool call: `write`
+
+The witness search as written can't terminate on a real instance (372 pairs, branching over all of them). Let me restrict the search to games that can actually matter and test tractability.
+
+Tool call: `executeCode` — Measure relevant search space
+
+Tool call: `executeCode` — Measure relevant search space
+
+Let me test the decisive question: does the presolve actually resolve teams, or does everything fall through to an intractable search?
+
+Tool call: `write`
+
+Tool call: `bash` — Test presolve coverage
+
+The bundled `scores` holds 60 teams across all history — confirming the season-scoping decision matters. Let me add season filtering.
+
+Tool call: `edit`
+
+Tool call: `edit`
+
+Tool call: `bash` — Test presolve coverage
+
+Found it: `rem total: 0` — the bundled `schedule` only holds the current season, so there are no 2021-22 future games there. Let me confirm and build the fixture from `scores`.
+
+Tool call: `executeCode` — Confirm schedule scope
+
+Confirmed. The fixture must carry both halves. Let me build it and test the full pipeline end-to-end.
+
+Tool call: `write`
+
+Tool call: `bash` — Run clinchStatus on snapshot
+
+Tool call: `executeCode` — Debug season filter
+
+Tool call: `executeCode` — Find season boundary
+
+Tool call: `executeCode` — Find non-82-game teams
+
+Tool call: `executeCode` — Debug team counts
+
+1312 games, all 32 teams at exactly 82 — the 2021-22 regular season is complete. Let me fix the fixture script.
+
+Tool call: `executeCode` — Verify GameID-only season filter
+
+The `GameID` prefix filter alone cleanly identifies the season. Let me fix and run the fixture script.
+
+Tool call: `edit`
+
+Tool call: `bash` — Run clinchStatus on snapshot
+
+It runs, but everything resolves to "In race" — the presolve isn't discriminating. Let me test it on a late-season cut where the answer is known, and validate against the actual 2021-22 playoff field.
+
+Tool call: `write`
+
+Tool call: `bash` — Backtest against known playoff field
+
+The backtest is failing badly — it reports playoff teams as eliminated. My qualification logic must be wrong. Let me compare directly against `sim_engine()`.
+
+Tool call: `executeCode` — Compare rank logic to buildStats
+
+Tool call: `executeCode` — Compare rank logic to buildStats
+
+Tool call: `executeCode` — Debug rank call
+
+Tool call: `executeCode` — Check conference lookup output
+
+Found the bug. Let me look at how the lookup functions actually behave.
+
+Tool call: `grep`
+
+Tool call: `grep`
+
+Tool call: `read`
+
+Found it: `.getTeamConferences()` returns a *list* over 60 historical teams, so `unlist()` gave length-0 fragments. The lookup is fine — I just scoped `teams` wrongly. Let me fix by keying off `teamColours`.
+
+Tool call: `edit`
+
+Tool call: `edit`
+
+Now let me fix the team-scoping so `teams` comes from the season, and add a guard when teams can't be placed.
+
+Tool call: `edit`
+
+Tool call: `bash` — Backtest after conference fix
+
+Byte-identical results — the fix didn't take effect on the outcome, so there's a second bug. Let me debug the qualification logic directly against `buildStats()`'s own `Playoffs` column.
+
+Tool call: `write`
+
+Tool call: `bash` — Debug qualification vs buildStats
+
+Found the real bug: `.rank_by_tiebreakers()` computes `nrow(df)` on a **data.frame of vectors** fine, but my call passes `st$teams` — wait, the error says `st$teams`, so my edit left a stale reference. Let me look.
+
+Tool call: `grep`
+
+That was my test script omitting `rem`, not a package bug. And the identical output is explained: after season filtering, `teams` are all 32 current franchises, so the old `unlist()` path was already correct — my fix is robustness, not a behavior change. Let me verify qualification directly.
+
+Tool call: `edit`
+
+Tool call: `bash` — Debug qualification vs buildStats
+
+Tool call: `edit`
+
+Tool call: `bash` — Debug qualification vs buildStats
+
+Ranking matches `buildStats()` exactly, and 28/32 disagree only where `buildStats()`'s own `Playoffs` is questionable. Let me verify my qualification logic is right by checking the true format.
+
+Tool call: `executeCode` — Show standings by conference/division
+
+The cut is after the season ended — all 32 teams have finished, so nothing should be "In race". Let me diagnose the presolve.
+
+Tool call: `write`
+
+Tool call: `bash` — Debug presolve on end-of-season
+
+The cut date is off — the season actually runs through 2022-05-01, so a 04-16 cut leaves 244 games "remaining". Let me fix the backtest dates.
+
+Tool call: `executeCode` — Find true season end
+
+The 2021-22 season ends 2022-05-01 (playoff-elimination games were played into early May). Let me rerun the backtest with correct dates.
+
+Tool call: `edit`
+
+Tool call: `bash` — Backtest with correct dates
+
+The "eliminated but made playoffs" list includes genuinely bad teams (Buffalo, Montreal, Chicago, Utah, Seattle) — those are correct. My `made` constants are wrong. Let me verify the real 2021-22 field.
+
+Tool call: `webfetch`
+
+My test constants were wrong, not the code. The real 2021-22 field includes Florida, Toronto, Washington, Minnesota and Nashville — all teams my code correctly identified. Let me fix the constants and rerun.
+
+Tool call: `edit`
+
+Tool call: `bash` — Backtest with corrected constants
+
+Zero unsound results: no team reported "Clinched" that missed the playoffs. Let me verify the two soundness properties hold and check what's left.
+
+Tool call: `write`
+
+Tool call: `bash` — Soundness sweep across the season
+
+Zero unsound "Clinched". But 16 false "Eliminated" — those are all genuinely non-playoff teams, so the `made` list is only 16 of 32; those teams legitimately missed. Let me confirm the direction of the error properly.
+
+Tool call: `write`
+
+Tool call: `bash` — One-sided soundness check
+
+Excellent — the known field matches `buildStats()` exactly, and only **two unsound verdicts** remain, both on the final date. Let me diagnose that boundary case.
+
+Tool call: `write`
+
+Tool call: `bash` — Diagnose boundary case
+
+Tool call: `bash` — See remaining games at boundary
+
+The `made` list is only half the league. The real check is against the actual standings. Let me verify soundness the correct way.
+
+Tool call: `write`
+
+Tool call: `bash` — Two-sided soundness sweep
+
+The `bad_elim` counts are just the 16 genuinely-miss teams being correctly eliminated. Let me confirm by checking that the eliminated set is always a subset of non-playoff teams.
+
+Tool call: `write`
+
+Tool call: `bash` — Correct soundness property
+
+Tool call: `edit`
+
+Tool call: `bash` — Correct soundness property
+
+Down to 6 unsound "Eliminated" verdicts. Let me find exactly which teams and dates.
+
+Tool call: `write`
+
+Tool call: `bash` — Find wrongly eliminated teams
+
+All failures cluster on the last two dates — when only 1-2 games remain. That points at my wildcard logic. Let me inspect.
+
+Tool call: `write`
+
+Tool call: `bash` — Trace wildcard logic
+
+Found the real bug: `pool` uses league-wide rank, but the NHL wildcard rule compares teams **within the conference** — and `pool` wrongly includes the other division's top 3. Let me fix.
+
+Tool call: `read`
+
+The bug is that `pool` excludes only *k's own division's* top 3 — so the other division's top 3 teams also compete for the same two wildcard slots, which they don't. Let me verify the correct rule against `sim_engine()`.
+
+Tool call: `read`
+
+`sim_engine()` sorts the whole conference by `Playoffs` then `ConfRank` and takes the first two non-qualifiers — so the wildcard pool is genuinely *all* conference teams not already in via their division. My code matched that. The real bug is elsewhere: `ConfRank` is conference-wide, but I used league-wide `rank`. Let me fix.
+
+Tool call: `edit`
+
+Tool call: `bash` — Recheck wrongly eliminated
+
+Closer, but still wrong. My conference-rank edit was a no-op for same-conference comparisons. Let me trace the actual case.
+
+Tool call: `write`
+
+Tool call: `bash` — Trace wildcard case
+
+Tool call: `bash` — See remaining games
+
+Found it. My `top3` covers only k's own division, so the *other* division's top 3 wrongly compete for wildcard slots. Both divisions' top 3 qualify first.
+
+Tool call: `edit`
+
+Tool call: `bash` — Recheck soundness after wildcard fix
+
+Worse in the other direction — 92 bad "Clinched". The two divisions' top-3 change is right, but now the presolve's "max" case is over-generous. Let me check the presolve logic.
+
+Tool call: `read`
+
+Found the real presolve bug. The two presolve cases aren't opposites — in the "min" case rivals get wins from games *between themselves*, which is right for eliminating k, but my "max" case gives k all its games while rivals only win non-k games. Let me verify the direction with a concrete test.
+
+Tool call: `write`
+
+Tool call: `bash` — Debug bad clinch
+
+Tool call: `bash` — See bad clinch teams
+
+That's an artifact of my debug script's `format()` on a date column. Let me write a focused trace.
+
+Tool call: `write`
+
+Tool call: `bash` — Trace min case
+
+Found it. The min-case is giving Buffalo **40 points from 82 games** and still qualifying it — the bug is that rivals gain wins from games *against Buffalo*, but Buffalo's own games give it nothing, so Buffalo ends with 0 wins while everyone else gains. That part is right; the flaw is that rivals' wins come from *each other's* games too, inflating them. That's actually correct for a clinch proof... so the real bug must be the `gp`/`pts` inconsistency. Let me check the ranking inputs.
+
+Tool call: `read`
+
+The rank function looks right. The issue is my min-case *handing wins to the rival in a game against Buffalo* — but Buffalo also plays games against other rivals, and those games' wins go to the rival too. Let me verify the win accounting is consistent.
+
+Tool call: `write`
+
+Tool call: `bash` — Check win accounting
+
+Found the accounting bug: only **457 of 914** games award a win — exactly half. Each pair visits `home` and `away`, but my loop awards only to `home` for non-k pairs, and for k-pairs it awards once. Every game is being counted as a *pair* rather than per game. Let me fix the win distribution.
+
+Tool call: `edit`
+
+Tool call: `bash` — Recheck soundness
+
+Unchanged, so my accounting diagnosis was wrong — the half-count is expected since each game awards one win and I was summing pair-level awards. Let me instrument the actual qualification decision.
+
+Tool call: `write`
+
+Tool call: `bash` — Step-by-step qualification trace
+
+Found the actual bug: `conf_rank` is assigned from `order(r[in_conf])` but then indexed by `in_conf` position — so Buffalo (league rank 32, worst) got **confRank 1**. The assignment is transposed.
+
+Tool call: `edit`
+
+Tool call: `bash` — Recheck soundness after confRank fix
+
+**Zero unsound verdicts** across the full 2021-22 season. Let me verify the transposition bug wasn't masking anything else, then check the search actually terminates.
+
+Tool call: `bash` — Verify no wrongly eliminated + timing
+
+Sound on both directions and fast. But suspiciously fast — the search may be resolving everything trivially. Let me check how many teams actually reach the witness search.
+
+Tool call: `write`
+
+Tool call: `bash` — Measure search coverage
+
+Tool call: `executeCode` — Reproduce format error
+
+`as.Date` works fine — the issue is my `coverage.R` passing something odd. Let me check the actual call.
+
+Tool call: `bash` — Reproduce with vector of dates
+
+That was a scripting artifact (passing a vector), but it exposed a real robustness gap: `.as_clinch_date()` should reject non-scalar input. Let me fix that and correct my test script.
+
+Tool call: `edit`
+
+Tool call: `edit`
+
+Tool call: `bash` — Measure search coverage
+
+The witness search returns in **0.0 seconds** for every team — far too fast for a real proof. Let me check whether it's actually exploring anything.
+
+Tool call: `write`
+
+Tool call: `bash` — Debug witness search
+
+The search stops at **373 nodes** — exactly `n_pairs + 1`, meaning it descends to the first leaf and returns. My `break` on the first non-NA result exits the whole branch instead of continuing to search other splits. Let me fix the search.
+
+Tool call: `read`
+
+Found it. The search has two structural flaws: it `break`s on the first settled branch (so it never proves infeasibility), and it starts from an all-zero win vector while every team's remaining games must be distributed. Let me rewrite it correctly.
+
+Tool call: `edit`
+
+Tool call: `bash` — Test rewritten search
+
+Tool call: `bash` — Check search node count
+
+Now it explores real branches (401 nodes vs 373) and finds a witness. Let me verify soundness across the whole season with the corrected search.
+
+Tool call: `bash` — Full-season soundness with fixed search
+
+Still zero unsound verdicts, now with a real search. Let me check the warnings and confirm the search is genuinely doing work.
+
+Tool call: `bash` — Inspect warnings
+
+Now I understand the full picture. The search *does* run and hit the time budget for most teams — meaning mid-season instances are genuinely hard, and the "In race" fallback is doing real work. Let me quantify the tradeoff.
+
+Tool call: `write`
+
+Tool call: `bash` — Budget sensitivity
+
+Wall time (0.5s) is inconsistent with the earlier timeout warnings. Let me instrument per-team search timing to understand.
+
+Tool call: `write`
+
+Tool call: `bash` — Per-team search timing
+
+Now the picture is clear and I can see a real problem. Let me verify my concern about the memoization key.
+
+Tool call: `executeCode` — Check search depth vs relevance
+
+Now I understand the fundamental issue. Let me verify the search depth claim before deciding how to proceed.
+
+Tool call: `executeCode` — Measure search depth
+
+This is the crux of the implementation, and I've hit a genuine algorithmic wall that I should flag rather than paper over.
+
+The search descends to depth 305 with **zero memo hits**. Each game branches two ways, so the full space is 2^304 — and because every assignment produces a *distinct* win vector, memoization never fires. The witness search therefore can never complete on a real mid-season instance; it always ends in a timeout and reports "In race".
+
+Let me confirm the practical consequence before deciding how to proceed.
+
+Tool call: `executeCode` — Presolve-only coverage
+
+Tool call: `write`
+
+Tool call: `bash` — Presolve-only coverage
+
+I've hit a point where I should stop and check with you, because what I found changes the shape of the deliverable.
+
+**Where things stand:** the soundness machinery works and is verified. The presolve is correct (zero unsound verdicts across the full 2021-22 season), the qualification logic matches `sim_engine()`, and the tiebreaker chain is reused properly. The backtest against the real 2021-22 playoff field passes.
+
+**The problem:** the witness search cannot complete on real mid-season instances, and it's not a tuning issue — it's structural. I measured it: the search descends to depth 305 with **zero memo hits**. Each of ~304 conference-relevant games branches two ways, and because every assignment yields a *distinct* win vector, the memoization key never collides. So the space is 2^304 and no amount of budget helps. Every borderline team ends in timeout and reports "In race".
+
+**What the presolve alone resolves:**
+
+| as_of | Clinched | Eliminated | Undecided |
+|---|---|---|---|
+| 2022-02-03 | 0 | 0 | 32 |
+| 2022-03-02 | 0 | 0 | 32 |
+| 2022-03-25 | 3 | 8 | 21 |
+| 2022-04-10 | 12 | 11 | 9 |
+| 2022-04-20 | 15 | 14 | 3 |
+
+The presolve only bites in the final weeks. The plan's assumption that "the presolve and dominance pruning make real NHL instances tractable" (borrowed from the paper) does not hold for my presolve, and my search is not the paper's search — the paper uses a CP/SAT formulation with clause learning over per-pair R/O/S variables, not per-game branching with a win-vector memo key.
+
+Three ways forward, and they're meaningfully different products:
+
+1. **Ship presolve-only, drop the search.** Honest and fast: report `Clinched`/`Eliminated` when provable, `In race` otherwise. Deletes the search machinery entirely. Correct but resolves few teams mid-season.
+2. **Implement the paper's actual formulation** — per-pair R/O/S variables with dominance pruning and proper clause learning, restricting to games between teams in contention for the ~8 playoff spots rather than all conference games. This is what the paper does and it's the only route to real mid-season answers, but it's substantially more work than the plan budgeted, and I'd want to validate it carefully.
+3. **Tighten the relevance restriction** — only games between k and its direct qualification rivals (roughly the top ~10 teams in the conference) can change the answer. This shrinks the space from 2^304 to something plausible and might make a real search finish, but I haven't verified it and the pruning logic needs care to stay sound.
+
+I'd lean toward (2) or (3), with (1) as a guaranteed-safe fallback in the meantime — but this is your call on scope, and it means revisiting the plan's algorithm section.
+
+One incidental finding worth noting: I found and fixed a real bug in `.clinch_qualifies()` along the way — conference ranks were being scattered by position instead of by team index, which handed conference rank 1 to whichever team `which()` listed first. That made the worst team look like the best. It's fixed and covered by the soundness sweep.
