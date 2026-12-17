@@ -4,7 +4,7 @@
 \alias{.rank_by_tiebreakers}
 \title{Rank teams by the NHL standings tiebreakers}
 \usage{
-.rank_by_tiebreakers(df, games = NULL, h2h = NULL)
+.rank_by_tiebreakers(df, games = NULL, h2h = NULL, gf = NULL, ga = NULL)
 }
 \arguments{
 \item{df}{(\code{data.frame}) One row per team, with columns \code{Points}, \code{GP},
@@ -24,6 +24,15 @@ and for larger ties the percentage of available points among themselves.}
 row of \code{df}. Used as-is in place of \code{games}; supplied by \code{sim_engine()},
 which sums per-game result vectors directly to avoid materializing a
 games-by-sims table. Ignored when \code{NULL}.}
+
+\item{gf}{(\code{numeric} or \code{NULL}) Total goals scored, one per row of \code{df}.
+With \code{ga}, inserts the two final official criteria — goal differential and
+total goals scored (#108) — between head-to-head and the random draw. Both
+must be supplied together; \code{NA} entries are treated as 0. When both are
+\code{NULL} the order is bit-identical to the five-criterion path.}
+
+\item{ga}{(\code{numeric} or \code{NULL}) Total goals against, one per row of \code{df}. See
+\code{gf}.}
 }
 \value{
 (\code{integer}) A vector of ranks, one per row, where 1 is best.

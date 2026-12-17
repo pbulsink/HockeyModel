@@ -33,6 +33,9 @@
       "uniq *": "allow",
       "awk *": "allow",
       "gh issue comment *": "allow",
+      "wc *": "allow",
+      "git stash pop *": "allow",
+      "gh pr create *": "allow",
       "git ls-remote *": "allow",
       "gh pr list *": "allow"
     },

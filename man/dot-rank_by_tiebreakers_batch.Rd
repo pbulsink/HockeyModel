@@ -4,14 +4,30 @@
 \alias{.rank_by_tiebreakers_batch}
 \title{Rank every simulation in one vectorized pass}
 \usage{
-.rank_by_tiebreakers_batch(points, gp, w, otw, sow, h2h = NULL)
+.rank_by_tiebreakers_batch(
+  points,
+  gp,
+  w,
+  otw,
+  sow,
+  h2h = NULL,
+  gf = NULL,
+  ga = NULL
+)
 }
 \arguments{
 \item{points, }{gp, w, otw, sow (\code{matrix}) One row per simulation, one column
 per team: points, games played, and regulation / OT / SO win counts.}
 
 \item{h2h}{(\code{matrix} or \code{NULL}) Pre-computed head-to-head values in the same
-layout; ignored when no sim has an exact five-criterion tie.}
+layout; consulted only for sims whose teams tie on all criteria that apply.}
+
+\item{gf, }{ga (\code{matrix} or \code{NULL}) Goals for/against per team per simulation
+(same layout). When both are supplied, the goal-differential and total-
+goals criteria (#108) extend every criterion set: a sim's "no ties" fast
+path then tests duplicates on seven columns, and head-to-head is consulted
+only for exact ties that survive all of them. When both are \code{NULL} the
+behaviour is bit-identical to the five-criterion path.}
 }
 \value{
 (\code{integer} matrix) Ranks (1 = best), one per team per simulation, in

@@ -8,11 +8,13 @@
 }
 \arguments{
 \item{odds_table}{(\code{data.frame}) Odds table with \code{HomeWin}, \code{HOT}, \code{AOT}
-(and any other columns). Used for its row count and the per-game odds.}
+(and any other columns). Used for its row count and the per-game odds;
+\code{lambda}/\code{mu}/\code{OTwinHome} enable goal sampling when present.}
 }
 \value{
 \verb{list(res1 = <double>, res2 = <double>, Result = <double>)} each of
-length \code{nrow(odds_table)}.
+length \code{nrow(odds_table)}, plus \code{HomeGoals}/\code{AwayGoals} (same length) when
+the table carries expected goals.
 }
 \description{
 Draws the regulation/OT/SO outcome for every game in \code{odds_table}
@@ -20,6 +22,11 @@ Draws the regulation/OT/SO outcome for every game in \code{odds_table}
 two-draw \code{res1}/\code{res2} scheme. Only the sampled columns are built here; the
 invariant odds columns are not copied, so callers can reuse the same
 \code{odds_table} across simulations without re-copying it each iteration.
-The \code{odds_table} is produced by \code{remainderSeasonDC()}.
+The \code{odds_table} is produced by \code{remainderSeasonDC()}. When the table
+carries per-game expected goals (\code{lambda}/\code{mu}, attached in
+\code{remainderSeasonDC(odds = TRUE)} for #108), a consistent pair of home/away
+goal counts is drawn alongside each result: extra-time outcomes add one
+goal to the OT/SO winner (picked with the game's own \code{OTwinHome} share) so
+the goals stay coherent with the W/OTW/SOW tallies.
 }
 \keyword{internal}

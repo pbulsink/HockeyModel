@@ -78,3 +78,64 @@ test_that("batch rank falls back to a random draw on exact ties without H2H", {
   r <- .rank_by_tiebreakers_batch(points, gp, w, otw, sow)
   expect_equal(sort(r[1, ]), c(1L, 2L)) # a permutation of 1:2
 })
+
+test_that("batch rank applies goal criteria after H2H (#108)", {
+  # One sim, three teams tied on the first five criteria. A and B have equal
+  # H2H (4 apiece) but B has the better goal differential; C is below both on
+  # H2H (0). Expected order: B > A > C — goals decide only within the H2H tie.
+  points <- matrix(c(4L, 4L, 4L), nrow = 1)
+  gp <- matrix(c(3L, 3L, 3L), nrow = 1)
+  w <- matrix(c(2L, 2L, 2L), nrow = 1)
+  otw <- matrix(c(0L, 0L, 0L), nrow = 1)
+  sow <- matrix(c(0L, 0L, 0L), nrow = 1)
+  h2h <- matrix(c(4L, 4L, 0L), nrow = 1)
+  gf <- matrix(c(30L, 45L, 40L), nrow = 1)
+  ga <- matrix(c(25L, 38L, 39L), nrow = 1) # diffs: A +5, B +7, C +1
+
+  r <- .rank_by_tiebreakers_batch(
+    points,
+    gp,
+    w,
+    otw,
+    sow,
+    h2h,
+    gf = gf,
+    ga = ga
+  )
+  expect_equal(unname(r[1, ]), c(2L, 1L, 3L))
+
+  # With no H2H supplied the goal criteria decide directly: B > A > C.
+  r2 <- .rank_by_tiebreakers_batch(points, gp, w, otw, sow, gf = gf, ga = ga)
+  expect_equal(unname(r2[1, ]), c(2L, 1L, 3L))
+
+  # Goals absent: the five-criterion tie randomises (permutation only).
+  r3 <- .rank_by_tiebreakers_batch(points, gp, w, otw, sow)
+  expect_equal(sort(r3[1, ]), c(1L, 2L, 3L))
+
+  # Seven-column fast path: teams separated on goals alone are deterministic.
+  gf4 <- matrix(c(30L, 45L, 60L), nrow = 1)
+  ga4 <- matrix(c(25L, 38L, 70L), nrow = 1) # diffs +5, +7, -10
+  r4 <- .rank_by_tiebreakers_batch(points, gp, w, otw, sow, gf = gf4, ga = ga4)
+  expect_equal(unname(r4[1, ]), c(2L, 1L, 3L)) # B > A > C by differential
+})
+
+test_that("batch rank is unchanged when goals are NULL (regression guard)", {
+  points <- rbind(c(4L, 4L), c(50L, 49L))
+  gp <- rbind(c(3L, 3L), c(80L, 78L))
+  w <- rbind(c(2L, 2L), c(20L, 19L))
+  otw <- matrix(c(0L, 0L, 3L, 2L), nrow = 2)
+  sow <- matrix(c(0L, 0L, 4L, 1L), nrow = 2)
+
+  r_null <- .rank_by_tiebreakers_batch(points, gp, w, otw, sow)
+  # Same inputs with explicit NULL goals must give the same deterministic order.
+  r_explicit <- .rank_by_tiebreakers_batch(
+    points,
+    gp,
+    w,
+    otw,
+    sow,
+    gf = NULL,
+    ga = NULL
+  )
+  expect_equal(r_null, r_explicit)
+})
