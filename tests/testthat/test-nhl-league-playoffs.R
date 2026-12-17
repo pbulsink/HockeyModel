@@ -75,6 +75,10 @@ test_that("simulatePlayoffs forwards params to playoffSolverEngine (#76)", {
       data.frame(matrix(nrow = nsims, ncol = 30)) |>
         setNames(c("SimNo", paste0("l", 1:8), paste0("series", 1:15)))
     },
+    # Decouple from live NHL API state: real ongoing series can reference
+    # teams that are not in summary_results_testing, which would break the
+    # homeAwayOdds lookup before the engine is ever reached.
+    getAPISeries = function(...) data.frame(),
     .package = "HockeyModel"
   )
 
@@ -413,6 +417,14 @@ test_that(".simulation_chunks splits nsims exactly", {
 test_that("simulatePlayoffs parallel path runs with chunked nsims (#75)", {
   skip_if_not_installed("doSNOW")
 
+  # Decouple from live NHL API state: real ongoing series can reference teams
+  # that are not in summary_results_testing, which would break the
+  # homeAwayOdds lookup before any simulation runs.
+  local_mocked_bindings(
+    getAPISeries = function(...) data.frame(),
+    .package = "HockeyModel"
+  )
+
   summary_results <- HockeyModel::summary_results_testing
   res <- simulatePlayoffs(
     summary_results = summary_results,
@@ -426,6 +438,14 @@ test_that("simulatePlayoffs parallel path runs with chunked nsims (#75)", {
 })
 
 test_that("Playoff Sim finishes OK", {
+  # Decouple from live NHL API state: real ongoing series can reference teams
+  # that are not in summary_results_testing, which would break the
+  # homeAwayOdds lookup before any simulation runs.
+  local_mocked_bindings(
+    getAPISeries = function(...) data.frame(),
+    .package = "HockeyModel"
+  )
+
   summary_results <- HockeyModel::summary_results_testing
   playoffResults <- simulatePlayoffs(
     summary_results = summary_results,

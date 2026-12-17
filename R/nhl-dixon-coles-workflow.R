@@ -448,12 +448,12 @@ remainderSeasonDC <- function(
       # Back-to-back adjustment (#64), applied after the regression blend so it
       # is not shrunk by `season_percent`. Mirrors [.dcLambda()].
       if (b2b_all$home_b2b[g]) {
-        lambda <- lambda * exp(-B2B_HOME_NHL)
-        mu <- mu * exp(B2B_HOME_NHL)
+        lambda <- lambda - B2B_HOME_NHL
+        mu <- mu + B2B_HOME_NHL
       }
       if (b2b_all$away_b2b[g]) {
-        mu <- mu * exp(-B2B_AWAY_NHL)
-        lambda <- lambda * exp(B2B_AWAY_NHL)
+        mu <- mu - B2B_AWAY_NHL
+        lambda <- lambda + B2B_AWAY_NHL
       }
 
       odds_table[g, "lambda"] <- lambda

@@ -35,7 +35,9 @@
       "gh issue comment *": "allow",
       "wc *": "allow",
       "git stash pop *": "allow",
-      "gh pr create *": "allow"
+      "gh pr create *": "allow",
+      "git ls-remote *": "allow",
+      "gh pr list *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",
@@ -53,7 +55,8 @@
     },
     "edit": {
       "*.md": "allow",
-      "*.R": "allow"
+      "*.R": "allow",
+      "*.Rmd": "allow"
     },
     "executeCode": {
       "*": "allow"
