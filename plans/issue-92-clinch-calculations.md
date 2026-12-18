@@ -245,7 +245,7 @@ Three ways forward:
 | PR scope | **Draft PR now, iterate later.** Commit the verified presolve implementation to a draft PR on `fix-92-clinch_calculations`; continue toward the follow-up on the same branch. |
 | Return value | **Keep all 5 columns** (`Team`, `Status`, `Points`, `GP`, `MaxPoints`). The diagnostics help users see why a team is undecided and are cheap to compute. The plan's deliverable signature is updated accordingly. |
 
-## Remaining work for this PR
+## Remaining work for this PR — DONE (2026-12-17)
 
 - [x] `R/nhl-clinch.R`: witness search deleted; presolve-only `clinchStatus()`
       (no time budget, no warnings). While writing the tests, the old
@@ -266,17 +266,25 @@ Three ways forward:
       division conference, wildcard-within-conference, end-of-season
       resolution, mid-season soundness (2022-04-10), as_of validation,
       season scoping, determinism.
-- [ ] roxygen `man/clinchStatus.Rd`, `NAMESPACE`; `air format .` (run at the end).
-- [ ] NEWS.md bullet; `docs/agent-instructions/model-nhl.md` update.
-- [ ] `devtools::test()` + `devtools::check(error_on = "warning")`.
-- [ ] Commit, push, open **draft** PR (`Refs #92`).
-- [ ] Comment on #92 with these decisions; file the follow-up issue for the
-      CP formulation.
+- [x] roxygen `man/`, `NAMESPACE`; `air format .`.
+- [x] NEWS.md bullet; `docs/agent-instructions/model-nhl.md` update (local —
+      `docs/` is gitignored in this repo).
+- [x] `devtools::test()`: 1526 pass. `devtools::check(error_on = "warning")`:
+      0 errors / 0 warnings / 0 notes.
+- [x] Committed (`610da582`), pushed, **draft PR #119** opened.
+- [x] Commented on #92 with the decisions; follow-up issue **#120** filed for
+      the CP formulation.
 
 Note: the fixture replaced an earlier 2022-03-25 cut with the full season —
 the soundness property ("Clinched" ⇒ made the field) needs the end-of-season
 standings to derive the field, and the bounds resolve nothing at 2022-03-25
 (covered by an explicit "mostly In race" test instead).
+
+## Outcome (2026-12-17)
+
+Shipped as draft PR #119 (`Refs #92`); decisions commented on #92 and #119;
+follow-up issue #120 tracks the CP formulation. Plan is complete — the branch
+stays open for the follow-up work on the same branch per the scope decision.
 
 ## Workflow (per AGENTS.md)
 
