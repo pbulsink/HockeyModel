@@ -286,6 +286,200 @@ Shipped as draft PR #119 (`Refs #92`); decisions commented on #92 and #119;
 follow-up issue #120 tracks the CP formulation. Plan is complete — the branch
 stays open for the follow-up work on the same branch per the scope decision.
 
+## #120 lookahead: completion status (2026-12-18)
+
+Done (working tree):
+
+- [x] `R/nhl-clinch-lookahead.R` — `clinchLookahead()` implemented and
+  repaired: 3-way class branching (was 6-way rank branching — the 10-hour
+  hang), corrected point-split semantics, canonical rank refinement at the
+  output boundary, empty-window shape bug fixed.
+- [x] `tests/testthat/test-nhl-clinch-lookahead.R` — 10 tests, all passing;
+  includes the two regressions found this session (empty-window shape;
+  game-free cut for the warning).
+- [x] `data-raw/build-clinch-fixture.R` + rebuilt regular-season-only
+  fixture `tests/testthat/fixtures/clinch-2021-22-season.rds` (1312 games).
+- [x] Roxygen `man/` + `NAMESPACE`; NEWS.md bullet; `air format`.
+- [x] Soundness re-verified across five late-season cuts; full test suite
+  green; `devtools::check(error_on = "warning")` clean.
+
+Open (deliberately out of scope for #120):
+
+- [ ] Exact negative side (a reported "cannot clinch" may be wrong) — the
+  CP formulation, tracked on #92.
+- [ ] No time budget / node cap on the tree: fine for 1–2 day windows
+  (minutes), pathological for wide windows (3^g growth). A budget +
+  "search truncated" marker is a reasonable follow-up if multi-day windows
+  become a feature.
+
+---
+
+# Follow-up: issue #120 — short-window lookahead scenarios
+
+The branch continues on `fix-92-clinch_calculations` with the #120 follow-up,
+which PR #119 explicitly deferred.
+
+## Scope decision for #120 (2026-12-18)
+
+Issue #120 as filed asks for the *exact* mid-season determination (the paper's
+CP/SAT formulation over per-pair R/O/S variables with clause learning). The
+work in progress instead delivers the **n-day lookahead question** — "under
+which combinations of tonight's results does team X clinch?" — which is the
+other follow-up this plan listed (see "Follow-ups" above, the 1-day
+lookforward item) and the natural user-facing extension of #92.
+
+These are related but distinct deliverables:
+
+- **Lookahead scenarios** (what is being built): given a short window of
+  games, return per team the disjunctive-normal-form set of outcome
+  combinations that clinch it. This is what the NHL publishes.
+- **Exact mid-season status** (#120 as filed): decide `Clinched`/`Eliminated`
+  for borderline teams from the whole remaining schedule. Needs the CP
+  formulation; still open.
+
+The lookahead search reuses the #92 presolve as its 0-day subroutine, so it
+inherits the presolve's conservatism: every scenario it returns *really*
+clinches, but a team reported "cannot clinch" may still be able to. Making the
+negative side exact is the same CP work #120 asks for. The plan keeps #120
+open for that and tracks the lookahead separately.
+
+## Review of the in-progress implementation (2026-12-18)
+
+State at review time: `R/nhl-clinch-lookahead.R` (new, 445 lines),
+`tests/testthat/test-nhl-clinch-lookahead.R` (new, 142 lines), roxygen `man/`
+and `NAMESPACE` regenerated. Not committed. `devtools::test()` on the clinch
+files: **6 failures**, all in the lookahead test file.
+
+Findings, in the order they were fixed:
+
+1. **Fixture contaminated with playoff games — this is what broke the tests.**
+   `clinch-2021-22-season.rds` is the whole `GameID`-2021 season from the
+   bundled `scores`, which includes the 89 playoff games (2022-05-02 to
+   2022-06-26). Every mid-season snapshot therefore carries those games in
+   its "remaining schedule" half. The lookahead window is date-bounded so the
+   *window* itself is unaffected, but the 0-day presolve state is not:
+   `buildStats()` counts playoff games, so the playoff teams' `GP`/`Points`/`W`
+   are inflated (Colorado: GP 102 / 152 points instead of 82 / 126; 16 teams
+   affected). All six test failures came from here, not from the search: the
+   contaminated standings change which teams the presolve resolves, so the
+   test's own status loop and the production code disagreed.
+   Fix: rebuild the fixture from regular-season rows only, via a committed
+   `data-raw/build-clinch-fixture.R` so it is reproducible rather than a
+   one-off session artefact. Result: 1312 games, 32 teams at exactly 82 games,
+   max 122 points. The #92 tests pass unchanged against it.
+2. **Inconsistent scenario-set shape.** `.clinch_lookahead_empty()` returns a
+   bare zero-row data.frame while every other branch returns a *list* of
+   scenario data.frames, so a consumer gets `length() == 8` (the column count)
+   for "cannot clinch" and `length() == 1` for anything else. Measured at the
+   2022-04-10 cut: 16 teams bare-empty, 11 `list-of-1`, 5 `list-of-8`.
+   Fix: always return a list of exactly one scenario data.frame.
+3. **Search cannot record an early clinching leaf.** In `.clinch_la_tree()` a
+   clinching leaf is pushed on the stack and then popped by the next loop
+   iteration, where the "k wins everything still undecided" re-prune discards
+   it: that relaxation credits k with every win but gives rivals *nothing*,
+   which is not the leaf's scenario (the rivals may have won the games already
+   decided at that node). A leaf that clinches mid-window is therefore lost,
+   and only a leaf that clinches on the last game survives.
+   Fix: record the leaf from the clinch check itself, before any pruning.
+4. **Scenario consolidation is not minimal.** `.clinch_la_consolidate()` keeps
+   one representative leaf per key and reports exactly the games that leaf
+   decided. Correct DNF needs each *minimal* clinching set: a leaf must be
+   stripped of the decided games it does not need, otherwise the output is
+   sound but needlessly large and never in the published "X clinches if …"
+   form the docstring promises.
+5. **Docstring states the wrong reason for the conservatism.** `@details`
+   says a team left "cannot clinch" may still be able to "when rivals must
+   share points in games against each other". That is not the mechanism, and
+   it points the wrong way: qualification is monotone in *field strength*, and
+   the relaxation hands each rival every remaining win (including over k and
+   over other rivals). A rival pair that must split points against each other
+   is *weaker* than the relaxation, so it cannot rescue a negative verdict.
+   The conclusion (sound but conservative) stands; the stated reason does not.
+6. **Inconsistent ranker inputs.** `.clinch_la_clinches()` calls
+   `.rank_by_tiebreakers()` without `gf`/`ga`, while the #92 0-day path
+   `.clinch_scenario_rank()` passes them. Goals are frozen at played totals,
+   so this is currently unreachable — verified 0 rank-order and 0
+   qualification differences over 2000 random window assignments at the
+   2022-04-10 cut — but it is a latent inconsistency between the two paths
+   that must rank identically.
+7. **Unused parameter / duplicated test logic.**
+   `.clinch_lookahead_meta(st, window, k)` takes `k` and never uses it, and
+   the test file re-implements the point/rank pipeline instead of calling the
+   production path, so a change in the production code could leave the test
+   silently verifying something else.
+
+Also verified as *not* a problem: the two list-column extraction forms
+(`res$Col[i][[1]]` vs `res$Col[[i]]`) are equivalent for a list column of
+data.frames — the earlier suspicion there was wrong.
+
+**Scope note on the search itself.** At a 1-day window (7 games at the
+2022-04-10 cut) the tree is cheap and the soundness of every returned scenario
+holds. What the relaxed 0-day subroutine cannot do is decide the *negative*
+side exactly — a team it reports as unable to clinch may still be able to once
+rivals' points are constrained by the games they play each other. That is the
+same gap as #92's presolve, and closing it is the CP formulation issue #120
+asks for; the lookahead inherits the limit rather than adding to it.
+
+## The 10-hour hang: root cause and fix (2026-12-18, resumed session)
+
+The previous session's run died after ~10 hours without completing. Its trace
+ends on a `clinchLookahead()` call at the **2022-04-05 cut** — a 10-game
+window. Root cause, confirmed by re-running it (38,150 s per *team* before the
+run was interrupted; ~2,000 0-day checks/sec throughput):
+
+1. **The tree branched 6-way, not 3-way.** `fixed` held outcome *ranks*
+   (0–5) and the tree looped `for (o in 0:5)`, but the qualification check
+   evaluates **points only** — ranks within a point class produce identical
+   standings for every team, so ranks 3/4/5 (and 0/1/2) are
+   indistinguishable to the search. Leaf space for a 10-game window was
+   6^10 ≈ 6.0e7 nodes (times two 0-day checks each ≈ 7.6e7 checks ≈ 10.6 h
+   for a single team, times the other 20+ In-race teams — hence no
+   completion).
+2. **The 04-10 test cut never exercises the tree.** Every team that clinches
+   there clinches regardless of the day's games (all-free scenarios), so the
+   branchy case only shows up on other cuts. The 04-05 cut is the one with
+   genuinely branch-dependent scenarios (Dallas: 2 scenarios, each fixing 1
+   game).
+
+Fixes applied:
+
+- **3-way branching on point classes.** `.clinch_la_points()` now interprets
+  `fixed` as point classes (0 = away win, 1 = point split, 2 = home win);
+  the tree branches `for (o in 0:2)`; `.clinch_la_best_from()` uses class 2
+  for k's wins. Leaf space drops to 3^10 ≈ 59,000 — the previously-hanging
+  cut now completes for all 25 In-race teams in **~85 s total** (was
+  projected > 100 h).
+- **Point-split semantics corrected as a side effect:** a decided point
+  split now awards 1 point to *both* teams (the old rank code gave the
+  visiting team 2 points for any non-home-win — wrong for OT losses and
+  wrong for the new split class).
+- **Canonical rank refinement at the output boundary.** Leaves carry
+  classes; `.clinch_la_scenario_table()` maps each decided class to one
+  canonical outcome rank (`.clinch_la_home_rank()`: 0 → 0, 1 → 1, 2 → 5) so
+  the published scenario columns keep their documented 0–5 meaning and
+  `Min = Max`. New internal helpers `.clinch_la_rank_class()` /
+  `.clinch_la_home_rank()` replace the dead `.clinch_la_home_points()` /
+  `.clinch_la_away_points()` (the latter are kept, now class-indexed and
+  used by the points evaluator).
+- **Empty-window early return bug.** The "no games in window" branch
+  returned `vector("list", nt)` — NULL cells — instead of the "cannot
+  clinch" shape (one empty scenario data.frame per team). Fixed; the
+  regression test previously masked it because it used `max(Date)` as the
+  cut, which *is* a game day, so the window was never empty and no warning
+  fired. The test now cuts at 2022-04-30, the only game-free day in the
+  season's final stretch.
+- **Tree-exercising test cut.** The minimality test now uses the 2022-04-05
+  cut (where scenarios genuinely fix a game outcome), so
+  `.clinch_la_tree()`'s branching and `.clinch_la_minimise()` are actually
+  covered; the 04-10 cut is kept for the soundness/shape tests.
+- Docs: `@param lookahead` notes the 3-per-game leaf explosion and the
+  absence of a time budget (keep windows to 1–2 days); `@details` describes
+  class branching.
+
+Verification: zero unsound scenarios re-checked against the 0-day qualification
+at cuts 2022-04-05 … 2022-04-09 (49 scenarios total); full test suite green;
+`devtools::check()` clean (see outcome below).
+
 ## Workflow (per AGENTS.md)
 
 1. `pak::pak()` to update packages.

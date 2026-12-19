@@ -3,6 +3,7 @@
 export(DCPredict)
 export(accuracy)
 export(auc)
+export(clinchLookahead)
 export(clinchStatus)
 export(colourDelta)
 export(dailySummary)
