@@ -302,6 +302,7 @@ Done (working tree):
 - [x] Roxygen `man/` + `NAMESPACE`; NEWS.md bullet; `air format`.
 - [x] Soundness re-verified across five late-season cuts; full test suite
   green; `devtools::check(error_on = "warning")` clean.
+- [x] Committed `6e785df4`, pushed to `fix-92-clinch_calculations` (2026-12-19).
 
 Open (deliberately out of scope for #120):
 
