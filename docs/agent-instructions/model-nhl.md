@@ -262,6 +262,8 @@ File: `nhl-league-standings.R`. `buildStats(scores)` takes either goals plus `OT
 - `ConfRank` and `DivRank` come from `Rank`.
 - Playoffs: `DivRank <= 3`, plus two wildcards per conference. See the wildcard bug in §14.
 
+**Exact clinch/elimination: `clinchStatus()`** (`R/nhl-clinch.R`, #92). Non-simulated playoff status (`Clinched` / `Eliminated` / `In race`) from the played scores and remaining schedule, reusing `.rank_by_tiebreakers()` for the full chain. Two sound presolve checks over *relaxed* extreme scenarios decide most teams: the clinch check credits every rival with all its remaining wins (an impossible field — qualification is monotone in field strength), and the elimination check gives the team all its wins with rivals getting nothing. Sound but not complete — undecided teams stay `In race`, and the checks bite mainly in the final weeks; the exact formulation (Rosenberg et al. CP/SAT) is tracked as follow-up work on #92. Takes `as_of` for historical snapshots; auto-scopes to the season via the `GameID` year prefix.
+
 ## 8. Playoff / cup simulation
 
 File: `nhl-league-playoffs.R`.
@@ -416,6 +418,7 @@ E = exported.
 | `simulateSeasonParallel` | simulation | legacy sim | → list(summary, raw) |
 | `compile_predictions` | simulation | load all RDS | dir → data frame |
 | `buildStats` | standings | standings table | scores / results → data frame |
+| `clinchStatus` | standings | exact clinch/elimination | scores + schedule + as_of → tibble(Team, Status, …) |
 | `playoffSeriesOdds` E | playoffs | exact series probability | p_home, p_road, wins → prob |
 | `playoffWin` E, `randomSeriesWinner` E | playoffs | series odds / draw | teams → prob / team |
 | `simulatePlayoffs` E, `playoffSolverEngine` E | playoffs | cup odds | summary_results → data frame |
