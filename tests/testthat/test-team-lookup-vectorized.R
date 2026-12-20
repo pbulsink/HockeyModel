@@ -9,11 +9,11 @@ test_that(".getTeamConferences() and .getTeamDivisions() map every team vectoriz
   expect_type(conf, "character")
   expect_identical(
     conf,
-    unname(tc$Conference[match(.clean_names(teams), .clean_names(tc$Team))])
+    unname(tc$Conference[match(teams, tc$Team)])
   )
   expect_identical(
     div,
-    unname(tc$Division[match(.clean_names(teams), .clean_names(tc$Team))])
+    unname(tc$Division[match(teams, tc$Team)])
   )
 })
 
@@ -40,4 +40,10 @@ test_that(".getTeamConferences() and .getTeamDivisions() error on unknown teams"
     .getTeamDivisions("Vermont Lake Monsters"),
     "Vermont Lake Monsters"
   )
+})
+
+test_that("Utah Mammoth is not shadowed by the legacy Arizona Coyotes row (#122)", {
+  expect_equal(unname(.getTeamDivisions("Utah Mammoth")), "Central")
+  expect_equal(unname(.getTeamDivisions("Utah  Mammoth")), "Central")
+  expect_equal(unname(.getTeamDivisions("Arizona Coyotes")), "Central")
 })

@@ -458,7 +458,15 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
       "{.arg column} {.val {column}} is not in {.arg teamColours}."
     )
   }
-  idx <- match(.clean_names(teams), .clean_names(teamColours$Team))
+  cleaned <- .clean_names(gsub("\\s+", " ", trimws(teams)))
+  # Match raw table names first: .clean_names() aliases historical franchises
+  # (e.g. Arizona Coyotes) to their current name, so cleaning the table too
+  # made the stale alias row shadow the real one (e.g. Utah Mammoth).
+  idx <- match(cleaned, teamColours$Team)
+  miss <- is.na(idx)
+  if (any(miss)) {
+    idx[miss] <- match(cleaned[miss], .clean_names(teamColours$Team))
+  }
   # Silently returning NA made downstream ranking and grouping fail far away
   # from the cause (e.g. a misspelled team), so surface it here instead.
   if (anyNA(idx)) {
