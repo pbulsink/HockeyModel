@@ -1161,7 +1161,7 @@
       "Cross-season decay exponent (0 disables)",
       "Higher slope reflects smaller schedule",
       "Empirical midpoint for PWHL schedule",
-      "nu=2.5 discounts older seasons moderately (expansion churn), halfway to NHL 0",
+      "nu=1 discounts older seasons moderately (expansion churn), halfway to NHL 0",
       "Negative dependence accounts for low-scoring match deficit",
       "Weibull shape parameter for diagonal tie boost",
       "Weibull scale parameter for diagonal tie boost",

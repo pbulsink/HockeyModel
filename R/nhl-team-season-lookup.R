@@ -263,8 +263,6 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   if (boolean) TRUE else .nhl_season_id_from_date(date)
 }
 
-.inRegularSeasonNHL <- .in_regular_season_nhl
-
 #' Check if a date falls in the NHL off-season
 #'
 #' @description Internal league-specific implementation of [inOffSeason()] for
@@ -299,8 +297,6 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   max_date <- max(schedule$Date, na.rm = TRUE)
   date < min_date || date > max_date
 }
-
-.inOffSeasonNHL <- .in_off_season_nhl
 
 #' Check if a date falls in the NHL playoffs
 #'
@@ -350,8 +346,6 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   }
   if (boolean) TRUE else .nhl_season_id_from_date(date)
 }
-
-.inPlayoffsNHL <- .in_playoffs_nhl
 
 #' Get Season from Game Date
 #'

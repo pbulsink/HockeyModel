@@ -14,10 +14,10 @@
 #      Larger nu more aggressively discounts older seasons.
 #      nu = 0 disables the multiplier (backward-compatible default for NHL).
 #
-# NHL values were originally tuned on full NHL history; PWHL values use
-# nu = 5 to reflect the high year-to-year roster churn from expansion
-# drafts.  Run `.tune_dc_weight(league = "PWHL")` to find the optimal
-# values.
+# NHL values were originally tuned on full NHL history; the PWHL values
+# were tuned for the shorter schedule and expansion-draft churn (see the
+# per-constant docs below).  Run `.tune_dc_weight(league = "PWHL")` to
+# find the optimal values.
 
 #' Default NHL Dixon-Coles sigmoid time-decay slope
 #'

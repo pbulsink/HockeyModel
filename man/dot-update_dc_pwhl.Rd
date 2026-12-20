@@ -27,7 +27,7 @@ weighting.  Defaults to \link{DC_XI_PWHL}.}
 time-decay weighting.  Defaults to \link{DC_UPSILON_PWHL}.}
 
 \item{nu}{(\code{double(1)}) Cross-season discounting exponent.  Defaults to
-\link{DC_NU_PWHL} (2), which provides moderate discounting of older seasons to
+\link{DC_NU_PWHL} (1), which provides moderate discounting of older seasons to
 account for PWHL expansion-draft roster churn.  See \code{\link[=.DCweights]{.DCweights()}} for
 details.}
 

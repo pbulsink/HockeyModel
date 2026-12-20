@@ -288,11 +288,6 @@ test_that("NHL season internals validate their inputs (#43)", {
   expect_error(.in_playoffs_nhl(boolean = NA), "boolean")
 })
 
-test_that("camelCase aliases mirror the snake_case NHL internals (#43)", {
-  expect_identical(.inRegularSeasonNHL, .in_regular_season_nhl)
-  expect_identical(.inPlayoffsNHL, .in_playoffs_nhl)
-  expect_identical(.inOffSeasonNHL, .in_off_season_nhl)
-})
 
 test_that("SeasonID gets seasons ok", {
   vcr::use_cassette("current-season", {

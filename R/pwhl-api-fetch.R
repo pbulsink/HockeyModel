@@ -164,8 +164,6 @@ getCurrentPWHLSeason <- function() {
   boolean
 }
 
-.inRegularSeasonPWHL <- .in_regular_season_pwhl
-
 #' Check if a date falls in the PWHL playoffs
 #'
 #' @description Internal league-specific implementation of [inPlayoffs()] for
@@ -223,8 +221,6 @@ getCurrentPWHLSeason <- function() {
   boolean
 }
 
-.inPlayoffsPWHL <- .in_playoffs_pwhl
-
 #' Check if a date falls in the PWHL off-season
 #'
 #' @description Internal league-specific implementation of [inOffSeason()] for
@@ -261,8 +257,6 @@ getCurrentPWHLSeason <- function() {
   max_date <- max(schedule$Date, na.rm = TRUE)
   date < min_date || date > max_date
 }
-
-.inOffSeasonPWHL <- .in_off_season_pwhl
 
 #' Get PWHL Schedule
 #'

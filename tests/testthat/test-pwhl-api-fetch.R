@@ -512,9 +512,3 @@ test_that("PWHL season internals validate their inputs (#43)", {
   expect_error(.in_off_season_pwhl(date = TRUE), "date")
   expect_error(.in_regular_season_pwhl(boolean = c(TRUE, FALSE)), "boolean")
 })
-
-test_that("camelCase aliases mirror the snake_case PWHL internals (#43)", {
-  expect_identical(.inRegularSeasonPWHL, .in_regular_season_pwhl)
-  expect_identical(.inPlayoffsPWHL, .in_playoffs_pwhl)
-  expect_identical(.inOffSeasonPWHL, .in_off_season_pwhl)
-})

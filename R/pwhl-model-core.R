@@ -41,7 +41,7 @@
 #' @param upsilon (`double(1)`) Logistic midpoint (days) for within-season
 #'   time-decay weighting.  Defaults to [DC_UPSILON_PWHL].
 #' @param nu (`double(1)`) Cross-season discounting exponent.  Defaults to
-#'   [DC_NU_PWHL] (2), which provides moderate discounting of older seasons to
+#'   [DC_NU_PWHL] (1), which provides moderate discounting of older seasons to
 #'   account for PWHL expansion-draft roster churn.  See [.DCweights()] for
 #'   details.
 #' @param save_data (`logical(1)`) If `TRUE` and `usethis` is installed, writes

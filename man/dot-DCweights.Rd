@@ -25,7 +25,7 @@ this age.}
 
 \item{nu}{(\code{double(1)}) Cross-season exponent.  \code{nu = 0} (default) disables
 cross-season discounting.  Larger values discount older seasons more
-aggressively; PWHL uses \code{nu = 5} (\link{DC_NU_PWHL}) to reflect its high
+aggressively; PWHL uses \code{nu = 1} (\link{DC_NU_PWHL}) to reflect its high
 year-to-year roster volatility.}
 
 \item{season_start_dates}{(\code{Date} or \code{NULL}) A sorted vector of season start

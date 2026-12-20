@@ -231,7 +231,7 @@
   h2h
 }
 
-#' Bulid Stats Table
+#' Build Stats Table
 #'
 #' @param scores scores to use to build stats table
 #'

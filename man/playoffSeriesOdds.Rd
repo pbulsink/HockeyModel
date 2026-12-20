@@ -27,7 +27,7 @@ playoffSeriesOdds(
 
 \item{game_home}{vector of T/F for 'home team' home games. Defaults for NHL best of 7 series: \code{c(T,T,F,F,T,F,T)}}
 
-\item{predict_games_to_win}{(Defualt False) If TRUE, returns the table of ways the series could finish.}
+\item{predict_games_to_win}{(Default FALSE) If TRUE, returns the table of ways the series could finish.}
 }
 \value{
 numeric odds of home team win series (1-odds for away odds)

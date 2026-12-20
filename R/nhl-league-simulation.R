@@ -230,8 +230,8 @@ simulateSeasonParallel <- function(
 
   if (cores > 1 && requireNamespace("parallel", quietly = TRUE)) {
     # Worker body. doSNOW workers only see the *attached* package namespace,
-    # so we call the exported buildStats() directly (its own closure resolves
-    # its internal helpers correctly). The result-sampling body is inlined
+    # so the body is duplicated here rather than calling internal helpers
+    # (only exported symbols are visible inside a worker). The result-sampling body is inlined
     # here rather than calling the internal .sim_odds_results(), because
     # non-exported functions are not reliably callable from a worker. It uses
     # only base R + stats::runif, so it runs identically in a worker.
