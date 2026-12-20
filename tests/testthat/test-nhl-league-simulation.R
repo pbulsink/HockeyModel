@@ -574,10 +574,12 @@ test_that("loopless_sim runs exactly the requested number of simulations (#51)",
     sim_engine = function(all_season, nsims, params = NULL) {
       # Return one row per simulation so the caller's requested count is
       # observable. Columns match loopless_sim's summarise() expectations.
+      # `Team` must be a real franchise: summarise() looks it up in
+      # teamColours, which now errors on unknown teams.
       n <- as.integer(nsims)
       data.frame(
         SimNo = seq_len(n),
-        Team = "X",
+        Team = "Boston Bruins",
         GP = rep(1L, n),
         W = rep(1L, n),
         OTW = rep(0L, n),

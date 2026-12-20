@@ -436,6 +436,41 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
   return(unique(teamColours$Division))
 }
 
+#' Team metadata column lookup, vectorized
+#'
+#' @details Input teams are first run through [.clean_names()] franchise-chain
+#'   mapping, then matched against the cleaned `teamColours` table. A cleaned
+#'   legacy name that appears nowhere (e.g. "Arizona Coyotes", which
+#'   `.clean_names()` already maps onto "Utah Mammoth", or a legacy row
+#'   placeholder) resolves to `NA` rather than silently taking another row's
+#'   value.
+#'
+#' @returns (`character`) The column's values for each input team, in input
+#'   order. A single team keeps its name as result name, as before.
+#' @keywords internal
+.getTeamColumn <- function(
+  teams,
+  column,
+  teamColours = HockeyModel::teamColours
+) {
+  if (!column %in% names(teamColours)) {
+    cli::cli_abort(
+      "{.arg column} {.val {column}} is not in {.arg teamColours}."
+    )
+  }
+  idx <- match(.clean_names(teams), .clean_names(teamColours$Team))
+  # Silently returning NA made downstream ranking and grouping fail far away
+  # from the cause (e.g. a misspelled team), so surface it here instead.
+  if (anyNA(idx)) {
+    cli::cli_abort("Unknown team{?s}: {.val {unique(teams[is.na(idx)])}}.")
+  }
+  out <- unname(teamColours[[column]][idx])
+  if (length(teams) == 1L) {
+    return(stats::setNames(out, teams))
+  }
+  out
+}
+
 #' Get conferences for one or more teams
 #'
 #' @param teams (`character`) Team names.
@@ -443,17 +478,7 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
 #' @returns (`character`) Conference name for each input team.
 #' @keywords internal
 .getTeamConferences <- function(teams, teamColours = HockeyModel::teamColours) {
-  .getteamconf <- function(t, teamColours = HockeyModel::teamColours) {
-    return(teamColours[teamColours$Team == t, ]$Conference)
-  }
-
-  v_getteamconf <- Vectorize(.getteamconf, "t")
-  teams <- .clean_names(teams)
-  if (length(teams) == 1) {
-    return(.getteamconf(t = teams, teamColours = teamColours))
-  } else {
-    return(unname(v_getteamconf(t = teams, teamColours = teamColours)))
-  }
+  .getTeamColumn(teams, "Conference", teamColours)
 }
 
 #' Get divisions for one or more teams
@@ -463,17 +488,7 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
 #' @returns (`character`) Division name for each input team.
 #' @keywords internal
 .getTeamDivisions <- function(teams, teamColours = HockeyModel::teamColours) {
-  .getteamdiv <- function(t, teamColours = HockeyModel::teamColours) {
-    return(teamColours[teamColours$Team == t, ]$Division)
-  }
-
-  v_getteamdiv <- Vectorize(.getteamdiv, "t")
-  teams <- .clean_names(teams)
-  if (length(teams) == 1) {
-    return(.getteamdiv(t = teams, teamColours = teamColours))
-  } else {
-    return(unname(v_getteamdiv(t = teams, teamColours = teamColours)))
-  }
+  .getTeamColumn(teams, "Division", teamColours)
 }
 
 #' Convert long team names to short codes

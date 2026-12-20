@@ -37,7 +37,9 @@
       "git stash pop *": "allow",
       "gh pr create *": "allow",
       "git ls-remote *": "allow",
-      "gh pr list *": "allow"
+      "gh pr list *": "allow",
+      "git check-ignore *": "allow",
+      "gh pr comment *": "allow"
     },
     "skill": {
       "skills:plan-review": "allow",
