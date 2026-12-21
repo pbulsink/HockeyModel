@@ -19,6 +19,7 @@ plot_odds_today <- function(
   teamColours = HockeyModel::teamColours,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     cli::cli_abort(
       "Package {.pkg ggplot2} is required. Install it with {.code install.packages('ggplot2')}."
@@ -76,7 +77,7 @@ plot_odds_today <- function(
   melted <- melted[melted$variable != "Draw", ]
 
   if (league == "PWHL") {
-    teamColours <- HockeyModel::pwhlTeamColours
+    teamColours <- .league_table("PWHL")
   }
 
   melted$alpha <- 1
@@ -224,6 +225,7 @@ plot_playoff_series_odds <- function(
   teamColours = HockeyModel::teamColours,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     cli::cli_abort(
       "Package {.pkg ggplot2} is required. Install it with {.code install.packages('ggplot2')}."

@@ -4,15 +4,16 @@
 \alias{.pwhl_resolve_team_name}
 \title{Resolve a PWHL team name from PWHLID}
 \usage{
-.pwhl_resolve_team_name(pwhlID, pwhlTeamColours = HockeyModel::pwhlTeamColours)
+.pwhl_resolve_team_name(pwhlID, teamColours = HockeyModel::teamColours)
 }
 \arguments{
 \item{pwhlID}{the numeric pwhlID}
 
-\item{pwhlTeamColours}{Built-in PWHL Team Colours data}
+\item{teamColours}{Team metadata table; defaults to the merged
+\link{teamColours}.}
 }
 \value{
-(\code{character(1)}) Canonical team name.
+(\code{character}) Canonical team name per ID, \code{NA} if unknown.
 }
 \description{
 Determines the PWHL Team Name given the PWHLID from API calls

@@ -4,14 +4,14 @@
 \alias{.tune_b2b}
 \title{Tune the back-to-back (b2b) adjustment magnitudes (#64)}
 \usage{
-.tune_b2b(eps_home = B2B_HOME_NHL, eps_away = B2B_AWAY_NHL)
+.tune_b2b(eps_home = B2B_HOME, eps_away = B2B_AWAY)
 }
 \arguments{
 \item{eps_home}{(\code{double(1)}) Log-scale b2b magnitude for a team playing at
-home.  Defaults to \link{B2B_HOME_NHL}.}
+home.  Defaults to \link{B2B_HOME}.}
 
 \item{eps_away}{(\code{double(1)}) Log-scale b2b magnitude for a team on the road.
-Defaults to \link{B2B_AWAY_NHL}.}
+Defaults to \link{B2B_AWAY}.}
 }
 \value{
 (\code{double(1)}) Log-loss on the held-out test period (lower is better).
@@ -21,6 +21,6 @@ Runs one refit walk over the held-out NHL test period and returns
 the log-loss for a given pair of b2b magnitudes.  Because it returns a scalar
 (lower is better) it can be passed to an optimiser; \code{\link[=.tune_b2b_grid]{.tune_b2b_grid()}} runs a
 coarse grid followed by L-BFGS-B refinement and records the optimum into
-\link{B2B_HOME_NHL} / \link{B2B_AWAY_NHL}.
+\link{B2B_HOME} / \link{B2B_AWAY}.
 }
 \keyword{internal}

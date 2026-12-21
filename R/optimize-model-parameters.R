@@ -283,7 +283,7 @@
   league = "NHL",
   hardcoded_ot_prob = 0.6858606
 ) {
-  league <- match.arg(league, c("NHL", "PWHL"))
+  league <- .assert_league(league)
   min_date <- as.Date(min_date)
 
   if (!is.data.frame(scores) || nrow(scores) == 0L) {
@@ -558,7 +558,7 @@
   max_dates = NULL,
   refit = TRUE
 ) {
-  league <- match.arg(league, c("NHL", "PWHL"))
+  league <- .assert_league(league)
   params <- .parse_dc_params(params)
 
   # Fit a single consistent base model on data strictly before the test period
@@ -716,7 +716,7 @@
   max_dates = NULL
 ) {
   weight_scheme <- match.arg(weight_scheme)
-  league <- match.arg(league, c("NHL", "PWHL"))
+  league <- .assert_league(league)
   test_start <- as.Date(test_start)
 
   if (weight_scheme == "logistic") {
@@ -905,7 +905,7 @@
   exp_xi = 0.0019,
   max_dates = 5L
 ) {
-  league <- match.arg(league, c("NHL", "PWHL"))
+  league <- .assert_league(league)
 
   # Evaluate logistic weighting
   log_res <- .evaluate_weighting_loss(
@@ -1161,7 +1161,7 @@
       "Cross-season decay exponent (0 disables)",
       "Higher slope reflects smaller schedule",
       "Empirical midpoint for PWHL schedule",
-      "nu=2.5 discounts older seasons moderately (expansion churn), halfway to NHL 0",
+      "nu=1 discounts older seasons moderately (expansion churn), halfway to NHL 0",
       "Negative dependence accounts for low-scoring match deficit",
       "Weibull shape parameter for diagonal tie boost",
       "Weibull scale parameter for diagonal tie boost",

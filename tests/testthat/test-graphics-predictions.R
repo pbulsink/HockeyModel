@@ -94,7 +94,7 @@ test_that("Presidents predictions keep a PWHL facet", {
         all_predictions = all_predictions,
         past_days = 14,
         minimum = 0.01,
-        teamColours = HockeyModel::pwhlTeamColours
+        teamColours = .league_table("PWHL")
       )),
       "Package ggforce is required"
     )
@@ -105,7 +105,7 @@ test_that("Presidents predictions keep a PWHL facet", {
     all_predictions = all_predictions,
     past_days = 14,
     minimum = 0.01,
-    teamColours = HockeyModel::pwhlTeamColours
+    teamColours = .league_table("PWHL")
   )
 
   expect_false(any(is.na(p$data$facet)))

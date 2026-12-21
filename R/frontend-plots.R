@@ -177,7 +177,7 @@ todayOddsPlot <- function(
 ) {
   plot_prediction_playoffs_by_team(
     all_predictions = .league_predictions("PWHL", data_dir = data_dir),
-    teamColours = HockeyModel::pwhlTeamColours
+    teamColours = .league_table("PWHL")
   )
 }
 
@@ -237,7 +237,7 @@ playoffOdds <- function(
 ) {
   plot_prediction_presidents_by_team(
     all_predictions = .league_predictions("PWHL", data_dir = data_dir),
-    teamColours = HockeyModel::pwhlTeamColours
+    teamColours = .league_table("PWHL")
   )
 }
 
@@ -297,7 +297,7 @@ presidentOdds <- function(
 ) {
   plot_prediction_points_by_team(
     all_predictions = .league_predictions("PWHL", data_dir = data_dir),
-    teamColours = HockeyModel::pwhlTeamColours
+    teamColours = .league_table("PWHL")
   )
 }
 

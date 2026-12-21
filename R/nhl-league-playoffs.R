@@ -115,7 +115,7 @@ randomSeriesWinner <- function(
 #' @param away_win Number of away team wins thus far in the series
 #' @param ngames Number of games in the series, defaults to 7
 #' @param game_home vector of T/F for 'home team' home games. Defaults for NHL best of 7 series: \code{c(T,T,F,F,T,F,T)}
-#' @param predict_games_to_win (Defualt False) If TRUE, returns the table of ways the series could finish.
+#' @param predict_games_to_win (Default FALSE) If TRUE, returns the table of ways the series could finish.
 #'
 #' @return numeric odds of home team win series (1-odds for away odds)
 #' @export

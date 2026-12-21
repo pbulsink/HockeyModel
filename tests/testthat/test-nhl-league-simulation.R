@@ -1034,7 +1034,7 @@ test_that("batch rank matches per-sim on a tied fixture (#94)", {
 
 test_that("sim_engine handles a full-season-sized schedule", {
   set.seed(42)
-  teams <- HockeyModel::teamColours$Team
+  teams <- .league_table("NHL")$Team
   teams <- teams[teams != ""]
   n <- 200L
   rows <- vector("list", n)

@@ -287,6 +287,7 @@ plot_team_rating <- function(
   teamlist = NULL,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
     cli::cli_abort(
       "Package {.pkg ggplot2} is required. Install it with {.code install.packages('ggplot2')}."
@@ -313,7 +314,7 @@ plot_team_rating <- function(
 
   # Build and trim team colours for plot
   colours_source <- if (league == "PWHL") {
-    HockeyModel::pwhlTeamColours
+    .league_table("PWHL")
   } else {
     HockeyModel::teamColours
   }

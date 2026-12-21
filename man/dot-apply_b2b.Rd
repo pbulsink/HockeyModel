@@ -25,10 +25,10 @@ Defaults to \code{FALSE}.}
 Defaults to \code{FALSE}.}
 
 \item{eps_home}{(\code{double} or \code{NULL}) Home b2b magnitude; defaults to
-\link{B2B_HOME_NHL}.  Overridable so \code{\link[=.tune_b2b]{.tune_b2b()}} can evaluate candidate values.}
+\link{B2B_HOME}.  Overridable so \code{\link[=.tune_b2b]{.tune_b2b()}} can evaluate candidate values.}
 
 \item{eps_away}{(\code{double} or \code{NULL}) Away b2b magnitude; defaults to
-\link{B2B_AWAY_NHL}.  Overridable for tuning.}
+\link{B2B_AWAY}.  Overridable for tuning.}
 }
 \value{
 (\code{list}) A named list with elements \code{lambda} and \code{mu}, each adjusted.

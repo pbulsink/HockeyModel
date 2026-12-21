@@ -173,7 +173,7 @@
       plot_playoff_series_odds(
         series = series,
         params = params,
-        teamColours = HockeyModel::pwhlTeamColours,
+        teamColours = .league_table("PWHL"),
         league = "PWHL"
       ),
       error = function(e) NULL

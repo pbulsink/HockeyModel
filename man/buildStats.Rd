@@ -2,7 +2,7 @@
 % Please edit documentation in R/nhl-league-standings.R
 \name{buildStats}
 \alias{buildStats}
-\title{Bulid Stats Table}
+\title{Build Stats Table}
 \usage{
 buildStats(scores)
 }
@@ -13,6 +13,6 @@ buildStats(scores)
 a stats table (as tibble)
 }
 \description{
-Bulid Stats Table
+Build Stats Table
 }
 \keyword{internal}

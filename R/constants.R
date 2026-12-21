@@ -14,10 +14,10 @@
 #      Larger nu more aggressively discounts older seasons.
 #      nu = 0 disables the multiplier (backward-compatible default for NHL).
 #
-# NHL values were originally tuned on full NHL history; PWHL values use
-# nu = 5 to reflect the high year-to-year roster churn from expansion
-# drafts.  Run `.tune_dc_weight(league = "PWHL")` to find the optimal
-# values.
+# NHL values were originally tuned on full NHL history; the PWHL values
+# were tuned for the shorter schedule and expansion-draft churn (see the
+# per-constant docs below).  Run `.tune_dc_weight(league = "PWHL")` to
+# find the optimal values.
 
 #' Default NHL Dixon-Coles sigmoid time-decay slope
 #'
@@ -69,25 +69,25 @@ DC_NU_PWHL <- 1
 # the model subtracts a small amount from both that team's offensive and
 # defensive ratings for the affected game.  Because the model is a log-link
 # Poisson GLM, this is exactly equivalent to scaling the predicted rates:
-#   - b2b team at home : lambda *= exp(-B2B_HOME_NHL), mu *= exp(+B2B_HOME_NHL)
-#   - b2b team on road : mu     *= exp(-B2B_AWAY_NHL), lambda *= exp(+B2B_AWAY_NHL)
+#   - b2b team at home : lambda *= exp(-B2B_HOME), mu *= exp(+B2B_HOME)
+#   - b2b team on road : mu     *= exp(-B2B_AWAY), lambda *= exp(+B2B_AWAY)
 # where lambda/mu are the home/away expected goals.  The two magnitudes are
 # tuned separately against historical log-loss (see `.tune_b2b()`).
 
-#' Default NHL back-to-back adjustment for a b2b team playing at home
+#' Back-to-back adjustment for a b2b team playing at home
 #'
 #' Log-scale subtraction applied to a b2b team's attack and defensive-strength
 #' coefficients when it plays at home.  On the log link this scales the home
-#' expected goals by `-B2B_HOME_NHL` and the away expected goals against
-#' it by `+B2B_HOME_NHL`.  Tune with [.tune_b2b()].
+#' expected goals by `-B2B_HOME` and the away expected goals against
+#' it by `+B2B_HOME`.  Tune with [.tune_b2b()].
 #' @keywords internal
-B2B_HOME_NHL <- 0.1090351
+B2B_HOME <- 0.1090351
 
-#' Default NHL back-to-back adjustment for a b2b team playing on the road
+#' Back-to-back adjustment for a b2b team playing on the road
 #'
 #' Log-scale subtraction applied to a b2b team's attack and defensive-strength
 #' coefficients when it plays away.  On the log link this scales the away
-#' expected goals by `-B2B_AWAY_NHL` and the home expected goals against
-#' it by `+B2B_AWAY_NHL`.  Tune with [.tune_b2b()].
+#' expected goals by `-B2B_AWAY` and the home expected goals against
+#' it by `+B2B_AWAY`.  Tune with [.tune_b2b()].
 #' @keywords internal
-B2B_AWAY_NHL <- 0.200418
+B2B_AWAY <- 0.200418

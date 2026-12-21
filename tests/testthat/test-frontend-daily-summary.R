@@ -9,7 +9,7 @@ test_that("dailySummary uses option-based graphic defaults for both leagues (#39
   observed <- new.env(parent = emptyenv())
 
   local_mocked_bindings(
-    .active_frontend_leagues = function() c("NHL", "PWHL"),
+    .active_leagues = function() c("NHL", "PWHL"),
     .daily_summary_nhl = function(graphic_dir, ...) {
       observed$nhl <- graphic_dir
       "nhl-summary"
@@ -177,7 +177,7 @@ test_that("dailySummary() forwards force_playoff_posting to the NHL workflow (#1
   observed <- new.env(parent = emptyenv())
   withr::local_options(list(HockeyModel.graphics.path = "/tmp/nhl-graphics"))
   local_mocked_bindings(
-    .active_frontend_leagues = function() "NHL",
+    .active_leagues = function() "NHL",
     .daily_summary_nhl = function(
       graphic_dir,
       subdir,

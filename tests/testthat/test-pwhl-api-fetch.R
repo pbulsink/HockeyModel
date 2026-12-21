@@ -54,8 +54,8 @@ test_that("getPWHLSchedule returns correct structure", {
     expect_true(all(sched$GameType %in% c("R", "P")))
     expect_true(inherits(sched$Date, "Date"))
     expect_true(is.integer(sched$GameID))
-    # Check teams match pwhlTeamColours
-    valid_teams <- HockeyModel::pwhlTeamColours$Team
+    # Check teams match the PWHL rows of teamColours
+    valid_teams <- .league_table("PWHL")$Team
     known_home <- sched$HomeTeam[!is.na(sched$HomeTeam)]
     expect_true(all(known_home %in% valid_teams))
   })
@@ -119,8 +119,8 @@ test_that("getPWHLScores returns correct structure for finished game", {
   })
 })
 
-test_that("pwhlTeamColours has correct structure", {
-  tc <- HockeyModel::pwhlTeamColours
+test_that("PWHL rows of teamColours have correct structure", {
+  tc <- .league_table("PWHL")
   expect_true(is.data.frame(tc))
   expect_equal(nrow(tc), 12L)
   expect_true(all(
@@ -151,19 +151,19 @@ test_that("pwhlSchedule has correct empty structure", {
 })
 
 test_that(".getLongTeam and pwhl_get_short_team works for PWHL", {
-  tc <- HockeyModel::pwhlTeamColours
+  tc <- .league_table("PWHL")
   codes <- tc$ShortCode
   teams <- tc$Team
 
-  long <- .getLongTeam(codes, tc)
+  long <- .getLongTeam(codes, league = "PWHL")
   expect_equal(long, teams)
 
-  short <- .getShortTeam(teams, tc)
+  short <- .getShortTeam(teams, league = "PWHL")
   expect_equal(short, codes)
 })
 
 test_that("pwhl_get_long_team returns NA for unknown code", {
-  result <- .getLongTeam("XYZ", HockeyModel::pwhlTeamColours)
+  result <- .getLongTeam("XYZ", league = "PWHL")
   expect_true(is.na(result))
 })
 
@@ -511,10 +511,4 @@ test_that("PWHL season internals validate their inputs (#43)", {
   expect_error(.in_playoffs_pwhl(date = 12345), "date")
   expect_error(.in_off_season_pwhl(date = TRUE), "date")
   expect_error(.in_regular_season_pwhl(boolean = c(TRUE, FALSE)), "boolean")
-})
-
-test_that("camelCase aliases mirror the snake_case PWHL internals (#43)", {
-  expect_identical(.inRegularSeasonPWHL, .in_regular_season_pwhl)
-  expect_identical(.inPlayoffsPWHL, .in_playoffs_pwhl)
-  expect_identical(.inOffSeasonPWHL, .in_off_season_pwhl)
 })

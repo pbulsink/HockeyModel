@@ -4,17 +4,11 @@
 \alias{getPWHLSchedule}
 \title{Get PWHL Schedule}
 \usage{
-getPWHLSchedule(
-  season = getCurrentPWHLSeason(),
-  pwhlTeamColours = HockeyModel::pwhlTeamColours
-)
+getPWHLSchedule(season = getCurrentPWHLSeason())
 }
 \arguments{
 \item{season}{(\code{integer(1)}) PWHL season ID. Defaults to the current season
 via \code{getCurrentPWHLSeason()}.}
-
-\item{pwhlTeamColours}{(\code{data.frame}) The built-in PWHL team colours dataset
-if not otherwise provided.}
 }
 \value{
 A data frame with columns \code{Date}, \code{HomeTeam}, \code{AwayTeam}, \code{GameID},

@@ -3,16 +3,30 @@
 \docType{data}
 \name{teamColours}
 \alias{teamColours}
-\title{Team Colours
-Hex and RGB team colours (primary & secondary where applicable), and path to team logos}
+\title{Team Colours}
 \format{
-a data frame of colours & logos
+A data frame with variables:
+\describe{
+\item{League}{\code{"NHL"} or \code{"PWHL"}}
+\item{Team}{Full team name}
+\item{Hex}{Primary colour hex code}
+\item{AltHex}{Secondary colour hex code}
+\item{Hashtag}{Official social media hashtag}
+\item{ShortCode}{Team abbreviation}
+\item{Division}{League division (\code{"PWHL"} for all PWHL teams)}
+\item{Conference}{League conference (\code{"PWHL"} for all PWHL teams)}
+\item{Logo}{Path to the team logo (\code{NA} for PWHL teams)}
+\item{PWHLID}{Integer HockeyTech team ID (\code{NA} for NHL teams)}
+}
 }
 \usage{
 teamColours
 }
 \description{
-Team Colours
-Hex and RGB team colours (primary & secondary where applicable), and path to team logos
+Team metadata for the NHL and PWHL in one table. Non-current NHL franchises
+(blank \code{Division} and \code{Conference}) are kept deliberately so historical
+work can still be graphed; use \code{.league_teams()} for the current teams.
+\code{ShortCode} is not unique across leagues (e.g. \code{BOS}), so filter by
+\code{League} before matching on it.
 }
 \keyword{datasets}

@@ -263,8 +263,6 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   if (boolean) TRUE else .nhl_season_id_from_date(date)
 }
 
-.inRegularSeasonNHL <- .in_regular_season_nhl
-
 #' Check if a date falls in the NHL off-season
 #'
 #' @description Internal league-specific implementation of [inOffSeason()] for
@@ -299,8 +297,6 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   max_date <- max(schedule$Date, na.rm = TRUE)
   date < min_date || date > max_date
 }
-
-.inOffSeasonNHL <- .in_off_season_nhl
 
 #' Check if a date falls in the NHL playoffs
 #'
@@ -350,8 +346,6 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   }
   if (boolean) TRUE else .nhl_season_id_from_date(date)
 }
-
-.inPlayoffsNHL <- .in_playoffs_nhl
 
 #' Get Season from Game Date
 #'
@@ -415,137 +409,6 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
   }
 }
 
-
-#' Get conference names from the team lookup table
-#'
-#' @param teamColours (`data.frame`) Team metadata table with a `Conference`
-#'   column.
-#' @returns (`character`) Unique conference names.
-#' @keywords internal
-.getConferences <- function(teamColours = HockeyModel::teamColours) {
-  return(unique(teamColours$Conference))
-}
-
-#' Get division names from the team lookup table
-#'
-#' @param teamColours (`data.frame`) Team metadata table with a `Division`
-#'   column.
-#' @returns (`character`) Unique division names.
-#' @keywords internal
-.getDivisions <- function(teamColours = HockeyModel::teamColours) {
-  return(unique(teamColours$Division))
-}
-
-#' Team metadata column lookup, vectorized
-#'
-#' @details Input teams are first run through [.clean_names()] franchise-chain
-#'   mapping, then matched against the cleaned `teamColours` table. A cleaned
-#'   legacy name that appears nowhere (e.g. "Arizona Coyotes", which
-#'   `.clean_names()` already maps onto "Utah Mammoth", or a legacy row
-#'   placeholder) resolves to `NA` rather than silently taking another row's
-#'   value.
-#'
-#' @returns (`character`) The column's values for each input team, in input
-#'   order. A single team keeps its name as result name, as before.
-#' @keywords internal
-.getTeamColumn <- function(
-  teams,
-  column,
-  teamColours = HockeyModel::teamColours
-) {
-  if (!column %in% names(teamColours)) {
-    cli::cli_abort(
-      "{.arg column} {.val {column}} is not in {.arg teamColours}."
-    )
-  }
-  cleaned <- .clean_names(gsub("\\s+", " ", trimws(teams)))
-  # Match raw table names first: .clean_names() aliases historical franchises
-  # (e.g. Arizona Coyotes) to their current name, so cleaning the table too
-  # made the stale alias row shadow the real one (e.g. Utah Mammoth).
-  idx <- match(cleaned, teamColours$Team)
-  miss <- is.na(idx)
-  if (any(miss)) {
-    idx[miss] <- match(cleaned[miss], .clean_names(teamColours$Team))
-  }
-  # Silently returning NA made downstream ranking and grouping fail far away
-  # from the cause (e.g. a misspelled team), so surface it here instead.
-  if (anyNA(idx)) {
-    cli::cli_abort("Unknown team{?s}: {.val {unique(teams[is.na(idx)])}}.")
-  }
-  out <- unname(teamColours[[column]][idx])
-  if (length(teams) == 1L) {
-    return(stats::setNames(out, teams))
-  }
-  out
-}
-
-#' Get conferences for one or more teams
-#'
-#' @param teams (`character`) Team names.
-#' @param teamColours (`data.frame`) Team metadata table.
-#' @returns (`character`) Conference name for each input team.
-#' @keywords internal
-.getTeamConferences <- function(teams, teamColours = HockeyModel::teamColours) {
-  .getTeamColumn(teams, "Conference", teamColours)
-}
-
-#' Get divisions for one or more teams
-#'
-#' @param teams (`character`) Team names.
-#' @param teamColours (`data.frame`) Team metadata table.
-#' @returns (`character`) Division name for each input team.
-#' @keywords internal
-.getTeamDivisions <- function(teams, teamColours = HockeyModel::teamColours) {
-  .getTeamColumn(teams, "Division", teamColours)
-}
-
-#' Convert long team names to short codes
-#'
-#' @param teams (`character`) Long-form team names.
-#' @param teamColours (`data.frame`) Team metadata table.
-#' @returns (`character`) Team short code for each input team.
-#' @keywords internal
-.getShortTeam <- function(teams, teamColours = HockeyModel::teamColours) {
-  .getteamshort <- function(t) {
-    if (t %in% teamColours$Team) {
-      return(teamColours[teamColours$Team == t, ]$ShortCode)
-    } else {
-      return(NA_character_)
-    }
-  }
-
-  v_getteamshort <- Vectorize(.getteamshort, "t")
-  teams <- .clean_names(teams)
-  if (length(teams) == 1) {
-    return(.getteamshort(t = teams))
-  } else {
-    return(unname(v_getteamshort(t = teams)))
-  }
-}
-
-#' Convert short team codes to long names
-#'
-#' @param teams (`character`) Team short codes.
-#' @param teamColours (`data.frame`) Team metadata table.
-#' @returns (`character`) Long-form team name for each input code.
-#' @keywords internal
-.getLongTeam <- function(teams, teamColours = HockeyModel::teamColours) {
-  .getteamlong <- function(t) {
-    if (t %in% teamColours$ShortCode) {
-      return(teamColours[teamColours$ShortCode == t, ]$Team)
-    } else {
-      return(NA_character_)
-    }
-  }
-
-  v_getteamlong <- Vectorize(.getteamlong, "t")
-  teams <- .clean_names(teams)
-  if (length(teams) == 1) {
-    return(.getteamlong(t = teams))
-  } else {
-    return(unname(v_getteamlong(t = teams)))
-  }
-}
 
 #' Get the regular-season game count for a season
 #'

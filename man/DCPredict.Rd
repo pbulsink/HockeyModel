@@ -49,20 +49,20 @@ and away and a two-element result is returned.}
 
 \item{home_b2b}{(\code{logical(1)}) Whether the home team is on a back-to-back
 (played its previous game exactly one day earlier).  When \code{TRUE}, the home
-expected goals are scaled by \code{exp(-B2B_HOME_NHL)} and the away expected
-goals against it by \code{exp(+B2B_HOME_NHL)}.  Defaults to \code{FALSE} (no
+expected goals are scaled by \code{exp(-B2B_HOME)} and the away expected
+goals against it by \code{exp(+B2B_HOME)}.  Defaults to \code{FALSE} (no
 adjustment), so existing calls are unchanged.}
 
 \item{away_b2b}{(\code{logical(1)}) Whether the away team is on a back-to-back.
-When \code{TRUE}, the away expected goals are scaled by \code{exp(-B2B_AWAY_NHL)} and
-the home expected goals against it by \code{exp(+B2B_AWAY_NHL)}.  Defaults to
+When \code{TRUE}, the away expected goals are scaled by \code{exp(-B2B_AWAY)} and
+the home expected goals against it by \code{exp(+B2B_AWAY)}.  Defaults to
 \code{FALSE} (no adjustment).}
 
 \item{eps_home}{(\code{double} or \code{NULL}) Home b2b magnitude; defaults to
-\link{B2B_HOME_NHL}.  Overridable for tuning.}
+\link{B2B_HOME}.  Overridable for tuning.}
 
 \item{eps_away}{(\code{double} or \code{NULL}) Away b2b magnitude; defaults to
-\link{B2B_AWAY_NHL}.  Overridable for tuning.}
+\link{B2B_AWAY}.  Overridable for tuning.}
 }
 \value{
 (\code{numeric}) A named probability vector — \code{HomeWin}, \code{Draw}, and

@@ -1,49 +1,5 @@
 # NHL API functions for fetching schedules, scores, xG data, and boxscores
 
-# API field name constants to centralize schema dependencies
-.NHL_API_FIELDS <- list(
-  schedule = list(
-    games = "games",
-    game_type = "gameType",
-    game_date = "gameDate",
-    home_team_abbrev = c("homeTeam", "abbrev"),
-    away_team_abbrev = c("awayTeam", "abbrev"),
-    game_id = "id",
-    game_state = "gameState"
-  ),
-  boxscore = list(
-    game_state = "gameState",
-    game_date = "gameDate",
-    period_number = c("periodDescriptor", "number"),
-    home_team_place = c("homeTeam", "placeName"),
-    home_team_name = c("homeTeam", "commonName"),
-    home_score = c("homeTeam", "score"),
-    away_team_place = c("awayTeam", "placeName"),
-    away_team_name = c("awayTeam", "commonName"),
-    away_score = c("awayTeam", "score"),
-    game_id = "id"
-  ),
-  gameweek = list(
-    game_week = "gameWeek",
-    date = "date",
-    number_of_games = "numberOfGames",
-    games = "games",
-    game_id = "id"
-  ),
-  nst_report = list(
-    h_a = "h_a",
-    xgf = "xgf_all",
-    gf = "gf_all",
-    cf = "cf_all",
-    xgf_pk = "xgf_pk",
-    gf_pk = "gf_pk",
-    cf_pk = "cf_pk",
-    xgf_pp = "xgf_pp",
-    gf_pp = "gf_pp",
-    cf_pp = "cf_pp"
-  )
-)
-
 #' Get NHL Schedule
 #'
 #' @description Gets the NHL schedule from the NHL API for the season(s) requested. Returns data formatted for further use. This can be slow if requesting many seasons due to the API rate limit.

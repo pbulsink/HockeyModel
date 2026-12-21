@@ -14,6 +14,6 @@ Runs a single refit walk (\code{\link[=.b2b_base_walk]{.b2b_base_walk()}}), then
 grid over \verb{(eps_home, eps_away)} in \verb{[0, 0.4]} (step \code{~0.1}) and refines around
 the best cell with L-BFGS-B — all cheap evaluations against that one walk.
 Returns the optimal magnitudes as a named list; record them into
-\link{B2B_HOME_NHL} / \link{B2B_AWAY_NHL}.
+\link{B2B_HOME} / \link{B2B_AWAY}.
 }
 \keyword{internal}

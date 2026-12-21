@@ -471,7 +471,7 @@ tau <- Vectorize(.tau_singular, c("xx", "yy", "lambda", "mu"))
 #'   this age.
 #' @param nu (`double(1)`) Cross-season exponent.  `nu = 0` (default) disables
 #'   cross-season discounting.  Larger values discount older seasons more
-#'   aggressively; PWHL uses `nu = 5` ([DC_NU_PWHL]) to reflect its high
+#'   aggressively; PWHL uses `nu = 1` ([DC_NU_PWHL]) to reflect its high
 #'   year-to-year roster volatility.
 #' @param season_start_dates (`Date` or `NULL`) A sorted vector of season start
 #'   dates used to determine which season each game belongs to.  Required when

@@ -9,7 +9,7 @@ test_that(".resolve_frontend_leagues normalizes supported inputs (#39)", {
 
 test_that("updateModel dispatches both leagues by default (#39)", {
   local_mocked_bindings(
-    .active_frontend_leagues = function() c("NHL", "PWHL"),
+    .active_leagues = function() c("NHL", "PWHL"),
     .update_model_nhl = function(save_data = TRUE) {
       list(source = "nhl", save_data = save_data)
     },
@@ -159,14 +159,14 @@ test_that("PWHL front ends use league defaults for omitted inputs", {
 
 # Front-end active-league dispatch tests for issue #44
 
-test_that(".active_frontend_leagues returns only leagues with games on (#44)", {
+test_that(".active_leagues returns only leagues with games on (#44)", {
   local_mocked_bindings(
     .in_off_season_nhl = function(...) FALSE,
     .in_off_season_pwhl = function(...) TRUE,
     .package = "HockeyModel"
   )
 
-  expect_identical(.active_frontend_leagues(), "NHL")
+  expect_identical(.active_leagues(), "NHL")
 
   local_mocked_bindings(
     .in_off_season_nhl = function(...) TRUE,
@@ -174,7 +174,7 @@ test_that(".active_frontend_leagues returns only leagues with games on (#44)", {
     .package = "HockeyModel"
   )
 
-  expect_identical(.active_frontend_leagues(), "PWHL")
+  expect_identical(.active_leagues(), "PWHL")
 
   local_mocked_bindings(
     .in_off_season_nhl = function(...) TRUE,
@@ -182,7 +182,11 @@ test_that(".active_frontend_leagues returns only leagues with games on (#44)", {
     .package = "HockeyModel"
   )
 
-  expect_error(.active_frontend_leagues(), "Neither NHL nor PWHL are active")
+  expect_error(.active_leagues(), "Neither NHL nor PWHL are active")
+})
+
+test_that(".active_frontend_leagues delegates to .active_leagues (#42)", {
+  expect_identical(.active_frontend_leagues(), .active_leagues())
 })
 
 test_that("updateModel() updates both leagues by default (#44)", {
@@ -211,7 +215,7 @@ test_that("league = 'both' forces both leagues regardless of activity (#44)", {
 
 test_that("updatePredictions() only updates active leagues by default (#44)", {
   local_mocked_bindings(
-    .active_frontend_leagues = function() "NHL",
+    .active_leagues = function() "NHL",
     .update_predictions_nhl = function(...) invisible(NULL),
     .update_predictions_pwhl = function(...) stop("should not run"),
     .package = "HockeyModel"
@@ -222,7 +226,7 @@ test_that("updatePredictions() only updates active leagues by default (#44)", {
 
 test_that("dailySummary() only runs active league workflows by default (#44)", {
   local_mocked_bindings(
-    .active_frontend_leagues = function() "PWHL",
+    .active_leagues = function() "PWHL",
     .daily_summary_nhl = function(...) stop("should not run"),
     .daily_summary_pwhl = function(...) "pwhl-summary",
     .package = "HockeyModel"
@@ -233,7 +237,7 @@ test_that("dailySummary() only runs active league workflows by default (#44)", {
 
 test_that("plot wrappers only plot active leagues by default (#44)", {
   local_mocked_bindings(
-    .active_frontend_leagues = function() "NHL",
+    .active_leagues = function() "NHL",
     .today_odds_plot_nhl = function(...) "nhl-today",
     .today_odds_plot_pwhl = function(...) stop("should not run"),
     .playoff_odds_nhl = function(data_dir) list(kind = "playoffs"),

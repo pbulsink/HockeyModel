@@ -47,7 +47,7 @@
   nu = NULL,
   league = "NHL"
 ) {
-  league <- match.arg(league, c("NHL", "PWHL"))
+  league <- .assert_league(league)
 
   # League-specific defaults and data
   if (league == "PWHL") {
@@ -298,7 +298,7 @@
 #'
 #' @returns (`double(1)`) Log-loss on the held-out test period (lower is better).
 #' @keywords internal
-.b2b_eval <- function(base, eps_home = B2B_HOME_NHL, eps_away = B2B_AWAY_NHL) {
+.b2b_eval <- function(base, eps_home = B2B_HOME, eps_away = B2B_AWAY) {
   fixed_params <- list(
     rho = HockeyModel::rho,
     beta = HockeyModel::beta,
@@ -349,16 +349,16 @@
 #'   the log-loss for a given pair of b2b magnitudes.  Because it returns a scalar
 #'   (lower is better) it can be passed to an optimiser; [.tune_b2b_grid()] runs a
 #'   coarse grid followed by L-BFGS-B refinement and records the optimum into
-#'   [B2B_HOME_NHL] / [B2B_AWAY_NHL].
+#'   [B2B_HOME] / [B2B_AWAY].
 #'
 #' @param eps_home (`double(1)`) Log-scale b2b magnitude for a team playing at
-#'   home.  Defaults to [B2B_HOME_NHL].
+#'   home.  Defaults to [B2B_HOME].
 #' @param eps_away (`double(1)`) Log-scale b2b magnitude for a team on the road.
-#'   Defaults to [B2B_AWAY_NHL].
+#'   Defaults to [B2B_AWAY].
 #'
 #' @returns (`double(1)`) Log-loss on the held-out test period (lower is better).
 #' @keywords internal
-.tune_b2b <- function(eps_home = B2B_HOME_NHL, eps_away = B2B_AWAY_NHL) {
+.tune_b2b <- function(eps_home = B2B_HOME, eps_away = B2B_AWAY) {
   base <- .b2b_base_walk()
   return(.b2b_eval(base, eps_home = eps_home, eps_away = eps_away))
 }
@@ -369,7 +369,7 @@
 #'   grid over `(eps_home, eps_away)` in `[0, 0.4]` (step `~0.1`) and refines around
 #'   the best cell with L-BFGS-B — all cheap evaluations against that one walk.
 #'   Returns the optimal magnitudes as a named list; record them into
-#'   [B2B_HOME_NHL] / [B2B_AWAY_NHL].
+#'   [B2B_HOME] / [B2B_AWAY].
 #'
 #' @returns (`list`) A named list with `eps_home` and `eps_away`.
 #' @keywords internal

@@ -164,8 +164,6 @@ getCurrentPWHLSeason <- function() {
   boolean
 }
 
-.inRegularSeasonPWHL <- .in_regular_season_pwhl
-
 #' Check if a date falls in the PWHL playoffs
 #'
 #' @description Internal league-specific implementation of [inPlayoffs()] for
@@ -223,8 +221,6 @@ getCurrentPWHLSeason <- function() {
   boolean
 }
 
-.inPlayoffsPWHL <- .in_playoffs_pwhl
-
 #' Check if a date falls in the PWHL off-season
 #'
 #' @description Internal league-specific implementation of [inOffSeason()] for
@@ -262,8 +258,6 @@ getCurrentPWHLSeason <- function() {
   date < min_date || date > max_date
 }
 
-.inOffSeasonPWHL <- .in_off_season_pwhl
-
 #' Get PWHL Schedule
 #'
 #' @description Gets the PWHL game schedule for the season requested. Returns
@@ -271,15 +265,12 @@ getCurrentPWHLSeason <- function() {
 #'
 #' @param season (`integer(1)`) PWHL season ID. Defaults to the current season
 #'   via `getCurrentPWHLSeason()`.
-#' @param pwhlTeamColours (`data.frame`) The built-in PWHL team colours dataset
-#'   if not otherwise provided.
 #'
 #' @returns A data frame with columns `Date`, `HomeTeam`, `AwayTeam`, `GameID`,
 #'   `GameType`, and `GameStatus`.
 #' @export
 getPWHLSchedule <- function(
-  season = getCurrentPWHLSeason(),
-  pwhlTeamColours = HockeyModel::pwhlTeamColours
+  season = getCurrentPWHLSeason()
 ) {
   if (is.null(season) || !is.numeric(season) || length(season) != 1) {
     cli::cli_abort("{.arg season} must be a single numeric PWHL season ID.")
@@ -327,8 +318,8 @@ getPWHLSchedule <- function(
 
   sched <- data.frame(
     Date = as.Date(games$date_played),
-    HomeTeam = .getLongTeam(games$home_team_code, pwhlTeamColours),
-    AwayTeam = .getLongTeam(games$visiting_team_code, pwhlTeamColours),
+    HomeTeam = .getLongTeam(games$home_team_code, league = "PWHL"),
+    AwayTeam = .getLongTeam(games$visiting_team_code, league = "PWHL"),
     GameID = as.integer(games$id),
     GameType = game_type,
     GameStatus = ifelse(
@@ -412,27 +403,16 @@ getPWHLScores <- function(
 #' @description Determines the PWHL Team Name given the PWHLID from API calls
 #'
 #' @param pwhlID the numeric pwhlID
-#' @param pwhlTeamColours Built-in PWHL Team Colours data
-#' @returns (`character(1)`) Canonical team name.
+#' @param teamColours Team metadata table; defaults to the merged
+#'   [HockeyModel::teamColours].
+#' @returns (`character`) Canonical team name per ID, `NA` if unknown.
 #' @keywords internal
 .pwhl_resolve_team_name <- function(
   pwhlID,
-  pwhlTeamColours = HockeyModel::pwhlTeamColours
+  teamColours = HockeyModel::teamColours
 ) {
-  .getteamname <- function(t) {
-    if (t %in% pwhlTeamColours$PWHLID) {
-      return(pwhlTeamColours[pwhlTeamColours$PWHLID == t, ]$Team)
-    } else {
-      return(NA_character_)
-    }
-  }
-
-  v_getteamname <- Vectorize(.getteamname, "t")
-  if (length(pwhlID) == 1) {
-    return(.getteamname(t = pwhlID))
-  } else {
-    return(unname(v_getteamname(t = pwhlID)))
-  }
+  tbl <- .league_table("PWHL", teamColours)
+  unname(tbl$Team[match(pwhlID, tbl$PWHLID)])
 }
 
 
@@ -484,8 +464,8 @@ getPWHLScores <- function(
     "OT"
   }
 
-  home_team <- .getLongTeam(.gs$home$team_code, HockeyModel::pwhlTeamColours)
-  away_team <- .getLongTeam(.gs$visitor$team_code, HockeyModel::pwhlTeamColours)
+  home_team <- .getLongTeam(.gs$home$team_code, league = "PWHL")
+  away_team <- .getLongTeam(.gs$visitor$team_code, league = "PWHL")
 
   sched <- HockeyModel::pwhlSchedule
   gt <- sched[sched$GameID == gid, ]$GameType
@@ -694,25 +674,4 @@ getPWHLPlayoffSeries <- function(season_id = NULL) {
     "Ongoing"
   )
   series_list
-}
-
-
-#' Rebuild `pwhlTeamColours` package data from source CSV
-#'
-#' @returns `NULL` (invisibly). Writes updated data when `usethis` is
-#'   available.
-#' @keywords internal
-.buildPWHLTeamColours <- function() {
-  pwhlTeamColours <- utils::read.csv(
-    "./data-raw/logos/pwhl_team_colours.csv",
-    stringsAsFactors = FALSE
-  )
-  if (requireNamespace("usethis", quietly = TRUE)) {
-    usethis::use_data(pwhlTeamColours, overwrite = TRUE)
-  } else {
-    warning(
-      "Can't write pwhlTeamColours to file, usethis package must be installed."
-    )
-  }
-  invisible(NULL)
 }
