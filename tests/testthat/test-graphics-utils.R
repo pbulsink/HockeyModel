@@ -73,7 +73,7 @@ test_that("getTeamColours returns list with home and away colours for PWHL", {
   tc <- getTeamColours(
     "Boston Fleet",
     "Ottawa Charge",
-    teamColours = HockeyModel::pwhlTeamColours
+    teamColours = .league_table("PWHL")
   )
   expect_type(tc, "list")
   expect_true(all(c("home", "away") %in% names(tc)))
@@ -86,7 +86,7 @@ test_that("getTeamColours rejects unknown PWHL teams", {
     getTeamColours(
       "Unknown Team",
       "Boston Fleet",
-      teamColours = HockeyModel::pwhlTeamColours
+      teamColours = .league_table("PWHL")
     ),
     class = "rlang_error"
   )
@@ -94,17 +94,17 @@ test_that("getTeamColours rejects unknown PWHL teams", {
     getTeamColours(
       "Boston Fleet",
       "Unknown Team",
-      teamColours = HockeyModel::pwhlTeamColours
+      teamColours = .league_table("PWHL")
     ),
     class = "rlang_error"
   )
 })
 
 test_that("getTeamColours returns valid colours for all six PWHL teams", {
-  teams <- HockeyModel::pwhlTeamColours$Team
+  teams <- .league_table("PWHL")$Team
   for (t1 in teams) {
     for (t2 in teams[teams != t1]) {
-      tc <- getTeamColours(t1, t2, teamColours = HockeyModel::pwhlTeamColours)
+      tc <- getTeamColours(t1, t2, teamColours = .league_table("PWHL"))
       expect_match(tc$home, "^#[0-9A-Fa-f]{6}$")
       expect_match(tc$away, "^#[0-9A-Fa-f]{6}$")
     }

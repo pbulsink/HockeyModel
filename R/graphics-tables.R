@@ -35,7 +35,7 @@ format_playoff_odds <- function(
 
   # TODO: REsolve league
   if (league == "PWHL") {
-    teamColours <- HockeyModel::pwhlTeamColours
+    teamColours <- .league_table("PWHL")
     table_title <- paste(caption_text, "Playoff Odds")
   } else {
     teamColours <- HockeyModel::teamColours
@@ -236,7 +236,7 @@ daily_odds_table <- function(
   }
 
   if (league == "PWHL") {
-    teamColours <- HockeyModel::pwhlTeamColours
+    teamColours <- .league_table("PWHL")
     table_title <- "PWHL Game Odds"
     include_images <- TRUE
   } else {
@@ -499,7 +499,7 @@ series_odds_table <- function(
   series$AwayOdds <- 1 - series$HomeOdds
 
   if (league == "PWHL") {
-    teamColours <- HockeyModel::pwhlTeamColours
+    teamColours <- .league_table("PWHL")
     table_title <- "PWHL Playoff Series Odds"
     series_note <- gt::md("*Best of 5 game series*")
     include_images <- TRUE
@@ -690,7 +690,7 @@ season_finish_table <- function(
 
   # TODO: Rssolve league
   if (league == "PWHL") {
-    teamColours <- HockeyModel::pwhlTeamColours
+    teamColours <- .league_table("PWHL")
     table_title <- paste(caption_text, "PWHL Season Finishing Position")
     cli::cli_alert_warning(
       "PWHL finishing position table is not yet implemented; Results may be meaningless."

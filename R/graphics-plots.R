@@ -314,7 +314,7 @@ plot_team_rating <- function(
 
   # Build and trim team colours for plot
   colours_source <- if (league == "PWHL") {
-    HockeyModel::pwhlTeamColours
+    .league_table("PWHL")
   } else {
     HockeyModel::teamColours
   }

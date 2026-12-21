@@ -77,7 +77,7 @@ plot_odds_today <- function(
   melted <- melted[melted$variable != "Draw", ]
 
   if (league == "PWHL") {
-    teamColours <- HockeyModel::pwhlTeamColours
+    teamColours <- .league_table("PWHL")
   }
 
   melted$alpha <- 1

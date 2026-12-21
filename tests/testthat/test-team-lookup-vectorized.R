@@ -1,7 +1,7 @@
 test_that(".getTeamConferences() and .getTeamDivisions() map every team vectorized", {
-  tc <- HockeyModel::teamColours
+  tc <- .league_teams("NHL")
   # Current-franchise names (cleaned), as used by scores/sim_engine.
-  teams <- .clean_names(tc$Team)[nzchar(tc$Conference)]
+  teams <- .clean_names(tc$Team)
 
   conf <- .getTeamConferences(teams)
   div <- .getTeamDivisions(teams)

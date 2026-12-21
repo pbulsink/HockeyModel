@@ -112,30 +112,27 @@
 
 
 #' Team Colours
-#' Hex and RGB team colours (primary & secondary where applicable), and path to team logos
 #'
-#' @format a data frame of colours & logos
-"teamColours"
-
-
-#' PWHL Team Colours
-#'
-#' Primary and secondary hex colours, team short codes, hashtags, and PWHL team
-#' IDs for all six PWHL teams.
+#' Team metadata for the NHL and PWHL in one table. Non-current NHL franchises
+#' (blank `Division` and `Conference`) are kept deliberately so historical
+#' work can still be graphed; use `.league_teams()` for the current teams.
+#' `ShortCode` is not unique across leagues (e.g. `BOS`), so filter by
+#' `League` before matching on it.
 #'
 #' @format A data frame with variables:
 #' \describe{
+#'   \item{League}{`"NHL"` or `"PWHL"`}
 #'   \item{Team}{Full team name}
 #'   \item{Hex}{Primary colour hex code}
 #'   \item{AltHex}{Secondary colour hex code}
 #'   \item{Hashtag}{Official social media hashtag}
-#'   \item{ShortCode}{Three-letter (or two-letter) team abbreviation}
-#'   \item{Division}{League division (currently all `"PWHL"`)}
-#'   \item{Conference}{League conference (currently all `"PWHL"`)}
-#'   \item{PWHLID}{Integer team ID used by the HockeyTech API}
+#'   \item{ShortCode}{Team abbreviation}
+#'   \item{Division}{League division (`"PWHL"` for all PWHL teams)}
+#'   \item{Conference}{League conference (`"PWHL"` for all PWHL teams)}
+#'   \item{Logo}{Path to the team logo (`NA` for PWHL teams)}
+#'   \item{PWHLID}{Integer HockeyTech team ID (`NA` for NHL teams)}
 #' }
-#' @source \url{https://www.thepwhl.com/}
-"pwhlTeamColours"
+"teamColours"
 
 
 #' PWHL Schedule
@@ -240,27 +237,51 @@
 #' @format a tibble
 "example_raw_predictions"
 
-#' Rebuild `teamColours` package data from source CSV
+#' Rebuild `teamColours` package data from the source CSVs
+#'
+#' @details Reads the NHL and PWHL CSVs in `data-raw/logos/` and stacks them
+#'   into one table with a `League` column.
 #'
 #' @returns `NULL` (invisibly). Writes updated data when `usethis` is
 #'   available.
 #' @keywords internal
-.buildTeamColours <- function() {
-  teamColours <- utils::read.csv(
+.build_team_colours <- function() {
+  cols <- c(
+    "League",
+    "Team",
+    "Hex",
+    "AltHex",
+    "Hashtag",
+    "ShortCode",
+    "Division",
+    "Conference",
+    "Logo",
+    "PWHLID"
+  )
+  nhl <- utils::read.csv(
     "./data-raw/logos/team_colours.csv",
     stringsAsFactors = FALSE
   )
-  teamlist <- unique(teamColours$Team)
-  teamColours$Logo <- file.path(
+  nhl$League <- "NHL"
+  nhl$Logo <- file.path(
     "./data-raw",
     "logos",
-    paste0(tolower(gsub(" ", "_", teamlist)), ".png")
+    paste0(tolower(gsub(" ", "_", nhl$Team)), ".png")
   )
-  if (requireNamespace("usethis")) {
+  nhl$PWHLID <- NA_integer_
+  pwhl <- utils::read.csv(
+    "./data-raw/logos/pwhl_team_colours.csv",
+    stringsAsFactors = FALSE
+  )
+  pwhl$League <- "PWHL"
+  pwhl$Logo <- NA_character_
+  teamColours <- rbind(nhl[cols], pwhl[cols])
+  if (requireNamespace("usethis", quietly = TRUE)) {
     usethis::use_data(teamColours, overwrite = TRUE)
   } else {
     warning(
-      "Can't write teamcolours to file, usethis package must be installed."
+      "Can't write teamColours to file, usethis package must be installed."
     )
   }
+  invisible(NULL)
 }

@@ -8,7 +8,7 @@
 #' @param away Away Team's colours to get
 #' @param delta Colour delta required. Default 0.15. See [colourDelta]. Must be between 0 and 1
 #' @param teamColours Team colours table. Defaults to [HockeyModel::teamColours]. Pass
-#'   [HockeyModel::pwhlTeamColours] for PWHL teams.
+#'   the `League == "PWHL"` rows for PWHL teams.
 #'
 #' @return a list with two items: home & away, each containing the appropriate hex colour value
 #' @export

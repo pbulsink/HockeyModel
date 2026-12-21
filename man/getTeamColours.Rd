@@ -19,7 +19,7 @@ getTeamColours(
 \item{delta}{Colour delta required. Default 0.15. See \link{colourDelta}. Must be between 0 and 1}
 
 \item{teamColours}{Team colours table. Defaults to \link{teamColours}. Pass
-\link{pwhlTeamColours} for PWHL teams.}
+the \code{League == "PWHL"} rows for PWHL teams.}
 }
 \value{
 a list with two items: home & away, each containing the appropriate hex colour value
