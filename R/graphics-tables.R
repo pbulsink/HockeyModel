@@ -21,6 +21,7 @@ format_playoff_odds <- function(
   trimcup = FALSE,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   if (!requireNamespace("gt", quietly = TRUE)) {
     cli::cli_abort(
       "Package {.pkg gt} is required. Install it with {.code install.packages('gt')}."
@@ -197,6 +198,7 @@ daily_odds_table <- function(
   schedule = HockeyModel::schedule,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   if (!requireNamespace("gt", quietly = TRUE)) {
     cli::cli_abort(
       "Package {.pkg gt} is required. Install it with {.code install.packages('gt')}."
@@ -427,6 +429,7 @@ series_odds_table <- function(
   params = NULL,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   if (!requireNamespace("gt", quietly = TRUE)) {
     cli::cli_abort(
       c(
@@ -636,6 +639,7 @@ season_finish_table <- function(
   include_images = TRUE,
   league = "NHL"
 ) {
+  league <- .assert_league(league)
   # TODO use compile_predictions for this?
   if (is.null(summary_results)) {
     pdates <- .get_prediction_dates(getOption("HockeyModel.prediction.path"))

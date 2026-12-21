@@ -38,11 +38,11 @@ matrix; if \code{FALSE}, returns a 2-column (home, away) matrix with the draw
 probability distributed proportionally.}
 
 \item{home_b2b}{(\code{logical(n)}) Per-game flag for whether the home team is on
-a back-to-back; scales that game's expected goals by exp(+/- \code{B2B_HOME_NHL}).
+a back-to-back; scales that game's expected goals by exp(+/- \code{B2B_HOME}).
 Defaults to all \code{FALSE}.}
 
 \item{away_b2b}{(\code{logical(n)}) Per-game flag for whether the away team is on
-a back-to-back; scales that game's expected goals by exp(+/- \code{B2B_AWAY_NHL}).
+a back-to-back; scales that game's expected goals by exp(+/- \code{B2B_AWAY}).
 Defaults to all \code{FALSE}.}
 }
 \value{

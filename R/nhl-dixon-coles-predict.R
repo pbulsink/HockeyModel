@@ -36,17 +36,17 @@
 #'   and away and a two-element result is returned.
 #' @param home_b2b (`logical(1)`) Whether the home team is on a back-to-back
 #'   (played its previous game exactly one day earlier).  When `TRUE`, the home
-#'   expected goals are scaled by `exp(-B2B_HOME_NHL)` and the away expected
-#'   goals against it by `exp(+B2B_HOME_NHL)`.  Defaults to `FALSE` (no
+#'   expected goals are scaled by `exp(-B2B_HOME)` and the away expected
+#'   goals against it by `exp(+B2B_HOME)`.  Defaults to `FALSE` (no
 #'   adjustment), so existing calls are unchanged.
 #' @param away_b2b (`logical(1)`) Whether the away team is on a back-to-back.
-#'   When `TRUE`, the away expected goals are scaled by `exp(-B2B_AWAY_NHL)` and
-#'   the home expected goals against it by `exp(+B2B_AWAY_NHL)`.  Defaults to
+#'   When `TRUE`, the away expected goals are scaled by `exp(-B2B_AWAY)` and
+#'   the home expected goals against it by `exp(+B2B_AWAY)`.  Defaults to
 #'   `FALSE` (no adjustment).
 #' @param eps_home (`double` or `NULL`) Home b2b magnitude; defaults to
-#'   [B2B_HOME_NHL].  Overridable for tuning.
+#'   [B2B_HOME].  Overridable for tuning.
 #' @param eps_away (`double` or `NULL`) Away b2b magnitude; defaults to
-#'   [B2B_AWAY_NHL].  Overridable for tuning.
+#'   [B2B_AWAY].  Overridable for tuning.
 #'
 #' @returns (`numeric`) A named probability vector — `HomeWin`, `Draw`, and
 #'   `AwayWin` when `draws = TRUE`, or `HomeWin` and `AwayWin` when
@@ -301,10 +301,10 @@ DCPredict <- function(
 #'   matrix; if `FALSE`, returns a 2-column (home, away) matrix with the draw
 #'   probability distributed proportionally.
 #' @param home_b2b (`logical(n)`) Per-game flag for whether the home team is on
-#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_HOME_NHL`).
+#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_HOME`).
 #'   Defaults to all `FALSE`.
 #' @param away_b2b (`logical(n)`) Per-game flag for whether the away team is on
-#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_AWAY_NHL`).
+#'   a back-to-back; scales that game's expected goals by exp(+/- `B2B_AWAY`).
 #'   Defaults to all `FALSE`.
 #' @returns (`matrix(n x 3)` or `matrix(n x 2)`) Probability columns.
 #' @keywords internal
@@ -342,16 +342,16 @@ DCPredict <- function(
   # per-game scaling in [.dcLambda()]: a b2b home team scores less and concedes
   # more; a b2b away team does the opposite. Both can apply to the same game.
   if (any(home_b2b)) {
-    # lam[home_b2b] <- lam[home_b2b] * exp(-B2B_HOME_NHL)
-    lam[home_b2b] <- lam[home_b2b] - B2B_HOME_NHL
-    # mu[home_b2b] <- mu[home_b2b] * exp(B2B_HOME_NHL)
-    mu[home_b2b] <- mu[home_b2b] + B2B_HOME_NHL
+    # lam[home_b2b] <- lam[home_b2b] * exp(-B2B_HOME)
+    lam[home_b2b] <- lam[home_b2b] - B2B_HOME
+    # mu[home_b2b] <- mu[home_b2b] * exp(B2B_HOME)
+    mu[home_b2b] <- mu[home_b2b] + B2B_HOME
   }
   if (any(away_b2b)) {
-    # mu[away_b2b] <- mu[away_b2b] * exp(-B2B_AWAY_NHL)
-    mu[away_b2b] <- mu[away_b2b] - B2B_AWAY_NHL
-    # lam[away_b2b] <- lam[away_b2b] * exp(B2B_AWAY_NHL)
-    lam[away_b2b] <- lam[away_b2b] + B2B_AWAY_NHL
+    # mu[away_b2b] <- mu[away_b2b] * exp(-B2B_AWAY)
+    mu[away_b2b] <- mu[away_b2b] - B2B_AWAY
+    # lam[away_b2b] <- lam[away_b2b] * exp(B2B_AWAY)
+    lam[away_b2b] <- lam[away_b2b] + B2B_AWAY
   }
 
   pm <- .dcProbArray(lambda = lam, mu = mu, params = params, maxgoal = maxgoal)
@@ -478,9 +478,9 @@ DCPredict <- function(
 #' @param away_b2b (`logical(1)`) Whether the away team is on a back-to-back.
 #'   Defaults to `FALSE`.
 #' @param eps_home (`double` or `NULL`) Home b2b magnitude; defaults to
-#'   [B2B_HOME_NHL].  Overridable so [.tune_b2b()] can evaluate candidate values.
+#'   [B2B_HOME].  Overridable so [.tune_b2b()] can evaluate candidate values.
 #' @param eps_away (`double` or `NULL`) Away b2b magnitude; defaults to
-#'   [B2B_AWAY_NHL].  Overridable for tuning.
+#'   [B2B_AWAY].  Overridable for tuning.
 #'
 #' @returns (`list`) A named list with elements `lambda` and `mu`, each adjusted.
 #' @keywords internal
@@ -493,10 +493,10 @@ DCPredict <- function(
   eps_away = NULL
 ) {
   if (is.null(eps_home)) {
-    eps_home <- B2B_HOME_NHL
+    eps_home <- B2B_HOME
   }
   if (is.null(eps_away)) {
-    eps_away <- B2B_AWAY_NHL
+    eps_away <- B2B_AWAY
   }
   if (isTRUE(home_b2b)) {
     # lambda <- lambda * exp(-eps_home)
@@ -588,14 +588,14 @@ DCPredict <- function(
 #'
 #' @param home_b2b (`logical(1)`) Whether the home team is on a back-to-back.
 #'   When `TRUE`, [.apply_b2b()] scales the expected goals by exp(+/-
-#'   `B2B_HOME_NHL`).  Defaults to `FALSE`.
+#'   `B2B_HOME`).  Defaults to `FALSE`.
 #' @param away_b2b (`logical(1)`) Whether the away team is on a back-to-back.
 #'   When `TRUE`, [.apply_b2b()] scales the expected goals by exp(+/-
-#'   `B2B_AWAY_NHL`).  Defaults to `FALSE`.
+#'   `B2B_AWAY`).  Defaults to `FALSE`.
 #' @param eps_home (`double` or `NULL`) Home b2b magnitude; defaults to
-#'   [B2B_HOME_NHL].  Overridable for tuning.
+#'   [B2B_HOME].  Overridable for tuning.
 #' @param eps_away (`double` or `NULL`) Away b2b magnitude; defaults to
-#'   [B2B_AWAY_NHL].  Overridable for tuning.
+#'   [B2B_AWAY].  Overridable for tuning.
 #'
 #' @returns (`matrix`) A square `(maxgoal + 1) x (maxgoal + 1)` probability
 #'   matrix with home goals on rows and away goals on columns, summing to `1`.

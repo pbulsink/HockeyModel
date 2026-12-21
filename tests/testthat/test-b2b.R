@@ -114,8 +114,8 @@ test_that(".dcProbMatrix scales lambda/mu by exactly exp(+/- eps)", {
   away <- "Ottawa Senators"
   base <- .dcLambda(home, away, params) # list(home = lam, away = mu)
 
-  eps_h <- B2B_HOME_NHL
-  eps_a <- B2B_AWAY_NHL
+  eps_h <- B2B_HOME
+  eps_a <- B2B_AWAY
 
   # Home on b2b: home attack down (lam * exp(-eps_h)), home defence weaker
   # so away scores more (mu * exp(+eps_h)).

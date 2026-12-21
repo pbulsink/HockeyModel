@@ -349,12 +349,12 @@ pwhl_loopless_sim <- function(
       history = all_season
     )
     if (any(b2b$home_b2b)) {
-      xg$lambda[b2b$home_b2b] <- xg$lambda[b2b$home_b2b] - B2B_HOME_NHL
-      xg$mu[b2b$home_b2b] <- xg$mu[b2b$home_b2b] + B2B_HOME_NHL
+      xg$lambda[b2b$home_b2b] <- xg$lambda[b2b$home_b2b] - B2B_HOME
+      xg$mu[b2b$home_b2b] <- xg$mu[b2b$home_b2b] + B2B_HOME
     }
     if (any(b2b$away_b2b)) {
-      xg$mu[b2b$away_b2b] <- xg$mu[b2b$away_b2b] - B2B_AWAY_NHL
-      xg$lambda[b2b$away_b2b] <- xg$lambda[b2b$away_b2b] + B2B_AWAY_NHL
+      xg$mu[b2b$away_b2b] <- xg$mu[b2b$away_b2b] - B2B_AWAY
+      xg$lambda[b2b$away_b2b] <- xg$lambda[b2b$away_b2b] + B2B_AWAY
     }
     all_season$lambda[future_mask] <- xg$lambda
     all_season$mu[future_mask] <- xg$mu

@@ -4,7 +4,7 @@
 \alias{.b2b_eval}
 \title{Evaluate b2b log-loss for a magnitude pair from a precomputed base frame (#64)}
 \usage{
-.b2b_eval(base, eps_home = B2B_HOME_NHL, eps_away = B2B_AWAY_NHL)
+.b2b_eval(base, eps_home = B2B_HOME, eps_away = B2B_AWAY)
 }
 \arguments{
 \item{base}{(\code{data.frame}) Output of \code{\link[=.b2b_base_walk]{.b2b_base_walk()}}.}

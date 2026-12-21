@@ -20,6 +20,7 @@ For any feature, fix, or refactor:
 6. **Refactor** — clean up, keep tests green.
 7. **Document** — document any new or changed exports.
 8. **Verify**: Run `devtools::test(reporter = "check")`, then `devtools::check(error_on = "warning")`. Resolve warnings, errors, and NOTEs.
+   When working from a plan in `.posit/assistant/plans/`, mark each phase complete in the plan document (append status to the phase heading) as soon as its verification passes.
 9. **Review**: Evaluate the changes you've made as if you're doing a new code review. Action any obvious improvements and highlight the questionable or unclear bits as if from a code review when writing your summary comment.
 10. **News** — add a bullet at the top of `NEWS.md` under the dev heading.
 
