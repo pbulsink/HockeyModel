@@ -1,5 +1,6 @@
 # HockeyModel 0.2026.12.1 (development version)
 * `tweetSeries()` now applies the NHL final-stretch posting rule to both direct calls and `dailySummary()`, with `force_playoff_posting = TRUE` available for intentional overrides (@pbulsink, #114).
+* `tweetPace()` skips blank division entries from retired teams when posting NHL division charts (@pbulsink, #122).
 
 # HockeyModel 0.2026.11.2
 * Fixed `.getTeamDivisions()`/`.getTeamConferences()` returning `""` for "Utah Mammoth": `.clean_names()` aliased the legacy "Arizona Coyotes" row to "Utah Mammoth", which then shadowed the real Utah row. Raw table names are now matched first, and stray whitespace in names is normalised (@pbulsink, #122).
