@@ -472,20 +472,47 @@ tweetMetrics <- function() {
 }
 
 #' Tweet Series
-#' @description Tweet the series odds graphics
+#' @description Post NHL series odds graphics for ongoing matchups when no more
+#'   than 10% of the regular-season schedule remains.
 #'
 #' @param graphic_dir directory to save the image
 #' @param params The named list containing m, rho, beta, eta, and k. See [updateModel()] for information on the params list
 #' @param delay Delay in seconds between posts. Default is a random value between 1 and 3 minutes.
+#' @param schedule (`data.frame`) Current NHL season schedule with `Date` and
+#'   `GameType` columns. Defaults to fetching the current schedule.
+#' @param force_playoff_posting (`logical(1)`) Set to `TRUE` to bypass the
+#'   schedule check. An ongoing series is still required.
 #'
 #' @return (`data.frame`) A summary of each attempted post (see
-#'   `.summarize_post_results()`), invisibly.
+#'   `.summarize_post_results()`), invisibly. Has zero rows when no posts
+#'   were attempted.
+#' @examples
+#' \dontrun{
+#' tweetSeries()
+#' }
 #' @export
 tweetSeries <- function(
   params = NULL,
   graphic_dir = getOption("HockeyModel.graphics.path"),
-  delay = stats::runif(1, min = 1, max = 3) * 60
+  delay = stats::runif(1, min = 1, max = 3) * 60,
+  schedule = updateScheduleAPI(),
+  force_playoff_posting = FALSE
 ) {
+  if (!force_playoff_posting && !.in_final_stretch_nhl(schedule)) {
+    message(
+      "Skipping NHL series odds: regular season is not in its final stretch."
+    )
+    return(invisible(.summarize_post_results(list())))
+  }
+
+  series <- getAPISeries()
+  ongoing <- which(series$Status == "Ongoing")
+  if (length(ongoing) == 0L) {
+    message("No Series to Tweet")
+    return(invisible(.summarize_post_results(list())))
+  }
+  series <- series[ongoing, c("HomeTeam", "AwayTeam", "HomeWins", "AwayWins")]
+
   if (!requireNamespace("gt", quietly = TRUE)) {
     cli::cli_abort(
       c(
@@ -499,15 +526,6 @@ tweetSeries <- function(
   params <- .parse_dc_params(params)
   while (grDevices::dev.cur() != 1) {
     grDevices::dev.off()
-  }
-  series <- getAPISeries()
-  series <- series[
-    series$Status == "Ongoing",
-    c("HomeTeam", "AwayTeam", "HomeWins", "AwayWins")
-  ]
-  if (nrow(series) == 0) {
-    message("No Series to Tweet")
-    return(invisible(.summarize_post_results(post_results)))
   }
   plt <- plot_playoff_series_odds(series = series, params = params)
   grDevices::png(

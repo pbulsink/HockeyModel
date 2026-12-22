@@ -320,20 +320,15 @@
     )
   }
 
-  series <- getAPISeries()
-  ongoing_series <- !is.null(series) &&
-    nrow(series[series$Status == "Ongoing", ]) > 0
-
-  # The bracket API fills round-1 matchups with real team names early in the
-  # season, so an ongoing series alone does not mean playoffs are near. Only
-  # post once the regular season is within its final stretch, or when forced
-  # (#114).
-  if (ongoing_series && (force_playoff_posting || .in_final_stretch_nhl(sc))) {
-    message("Tweeting Series")
-    post_results[[length(post_results) + 1]] <- tweetSeries(
-      graphic_dir = graphic_dir,
-      params = params
-    )
+  series_posts <- tweetSeries(
+    graphic_dir = graphic_dir,
+    params = params,
+    delay = delay,
+    schedule = sc,
+    force_playoff_posting = force_playoff_posting
+  )
+  if (nrow(series_posts) > 0L) {
+    post_results[[length(post_results) + 1]] <- series_posts
     Sys.sleep(delay)
   }
 
