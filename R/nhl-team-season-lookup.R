@@ -430,10 +430,12 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
 #'
 #' @param teamColours (`data.frame`) Team metadata table with a `Division`
 #'   column.
-#' @returns (`character`) Unique division names.
+#' @returns (`character`) Unique division names in lookup order, excluding
+#'   missing and blank entries.
 #' @keywords internal
 .getDivisions <- function(teamColours = HockeyModel::teamColours) {
-  return(unique(teamColours$Division))
+  divisions <- unique(teamColours$Division)
+  divisions[!is.na(divisions) & nzchar(trimws(divisions))]
 }
 
 #' Team metadata column lookup, vectorized

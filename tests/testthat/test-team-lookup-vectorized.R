@@ -47,3 +47,18 @@ test_that("Utah Mammoth is not shadowed by the legacy Arizona Coyotes row (#122)
   expect_equal(unname(.getTeamDivisions("Utah  Mammoth")), "Central")
   expect_equal(unname(.getTeamDivisions("Arizona Coyotes")), "Central")
 })
+
+test_that(".getDivisions() lists only the four NHL divisions for pace posts (#122)", {
+  expect_setequal(
+    .getDivisions(),
+    c("Atlantic", "Central", "Metropolitan", "Pacific")
+  )
+})
+
+test_that(".getDivisions() skips missing and blank names and preserves order (#122)", {
+  team_colours <- data.frame(
+    Division = c("Central", NA_character_, " ", "Atlantic", "", "Central")
+  )
+
+  expect_identical(.getDivisions(team_colours), c("Central", "Atlantic"))
+})

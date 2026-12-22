@@ -11,7 +11,8 @@
 column.}
 }
 \value{
-(\code{character}) Unique division names.
+(\code{character}) Unique division names in lookup order, excluding
+missing and blank entries.
 }
 \description{
 Get division names from the team lookup table
