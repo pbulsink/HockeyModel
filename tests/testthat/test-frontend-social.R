@@ -76,6 +76,41 @@ test_that(".tweet() does nothing outside the regular season (#noissue)", {
   expect_equal(nrow(result), 0)
 })
 
+test_that("tweetSeries() skips December brackets before looking up series (#114)", {
+  today <- as.Date("2026-12-21")
+  schedule <- data.frame(
+    Date = c(today - 1:55, today + 1:45),
+    GameType = "R"
+  )
+  local_mocked_bindings(
+    Sys.Date = function() today,
+    .package = "base"
+  )
+  local_mocked_bindings(
+    updateScheduleAPI = function(...) schedule,
+    getAPISeries = function(...) stop("should not fetch the bracket"),
+    .safe_post = function(...) stop("should not post"),
+    .package = "HockeyModel"
+  )
+
+  result <- suppressMessages(tweetSeries(delay = 0))
+  expect_named(result, c("description", "success", "error"))
+  expect_equal(nrow(result), 0L)
+})
+
+test_that("tweetSeries() handles an empty bracket when forced (#114)", {
+  local_mocked_bindings(
+    updateScheduleAPI = function(...) stop("should not fetch the schedule"),
+    getAPISeries = function(...) data.frame(),
+    .safe_post = function(...) stop("should not post"),
+    .package = "HockeyModel"
+  )
+
+  result <- suppressMessages(tweetSeries(force_playoff_posting = TRUE))
+  expect_named(result, c("description", "success", "error"))
+  expect_equal(nrow(result), 0L)
+})
+
 test_that("tweetSeasonFinish() posts nothing when no recent predictions exist (#noissue)", {
   withr::local_options(list(
     HockeyModel.prediction.path = withr::local_tempdir()

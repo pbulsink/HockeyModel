@@ -7,7 +7,9 @@
 tweetSeries(
   params = NULL,
   graphic_dir = getOption("HockeyModel.graphics.path"),
-  delay = stats::runif(1, min = 1, max = 3) * 60
+  delay = stats::runif(1, min = 1, max = 3) * 60,
+  schedule = updateScheduleAPI(),
+  force_playoff_posting = FALSE
 )
 }
 \arguments{
@@ -16,11 +18,24 @@ tweetSeries(
 \item{graphic_dir}{directory to save the image}
 
 \item{delay}{Delay in seconds between posts. Default is a random value between 1 and 3 minutes.}
+
+\item{schedule}{(\code{data.frame}) Current NHL season schedule with \code{Date} and
+\code{GameType} columns. Defaults to fetching the current schedule.}
+
+\item{force_playoff_posting}{(\code{logical(1)}) Set to \code{TRUE} to bypass the
+schedule check. An ongoing series is still required.}
 }
 \value{
 (\code{data.frame}) A summary of each attempted post (see
-\code{.summarize_post_results()}), invisibly.
+\code{.summarize_post_results()}), invisibly. Has zero rows when no posts
+were attempted.
 }
 \description{
-Tweet the series odds graphics
+Post NHL series odds graphics for ongoing matchups when no more
+than 10\% of the regular-season schedule remains.
+}
+\examples{
+\dontrun{
+tweetSeries()
+}
 }

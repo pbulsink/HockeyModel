@@ -86,7 +86,6 @@ test_that(".daily_summary_nhl() only posts series in the final stretch or when f
   )
 
   run_summary <- function(schedule, force) {
-    observed <- new.env(parent = emptyenv())
     local_mocked_bindings(
       inOffSeason = function(...) FALSE,
       updateModel = function(...) {
@@ -98,33 +97,29 @@ test_that(".daily_summary_nhl() only posts series in the final stretch or when f
       inPlayoffs = function(...) FALSE,
       .valid_todays_predictions = function() FALSE,
       getAPISeries = function(...) ongoing_series,
-      tweetSeries = function(graphic_dir, params, ...) {
-        observed$series_called <- TRUE
-        data.frame(
-          description = "series odds",
-          success = TRUE,
-          error = NA_character_
-        )
+      plot_playoff_series_odds = function(...) invisible(NULL),
+      series_odds_table = function(...) invisible(NULL),
+      save_gt_as_png = function(...) invisible(NULL),
+      .safe_post = function(description, ...) {
+        list(description = description, success = TRUE, error = NA_character_)
       },
       .package = "HockeyModel"
     )
 
-    suppressWarnings(
+    result <- suppressWarnings(
       .daily_summary_nhl(
         graphic_dir = withr::local_tempdir(),
         delay = 0,
         force_playoff_posting = force
       )
     )
-    isTRUE(observed$series_called)
+    result[["description"]]
   }
 
-  # ongoing series + final stretch -> posts
-  expect_true(run_summary(schedule_final, force = FALSE))
-  # ongoing series + mid-season, not forced -> no post (the #114 fix)
-  expect_false(run_summary(schedule_mid, force = FALSE))
-  # ongoing series + mid-season, forced -> posts
-  expect_true(run_summary(schedule_mid, force = TRUE))
+  descriptions <- c("series odds", "series odds table")
+  expect_identical(run_summary(schedule_final, force = FALSE), descriptions)
+  expect_null(run_summary(schedule_mid, force = FALSE))
+  expect_identical(run_summary(schedule_mid, force = TRUE), descriptions)
 })
 
 test_that(".daily_summary_nhl() does not post without an ongoing series even when forced (#114)", {
@@ -144,7 +139,6 @@ test_that(".daily_summary_nhl() does not post without an ongoing series even whe
     Status = "Complete"
   )
 
-  observed <- new.env(parent = emptyenv())
   local_mocked_bindings(
     inOffSeason = function(...) FALSE,
     updateModel = function(...) {
@@ -156,21 +150,18 @@ test_that(".daily_summary_nhl() does not post without an ongoing series even whe
     inPlayoffs = function(...) FALSE,
     .valid_todays_predictions = function() FALSE,
     getAPISeries = function(...) completed_series,
-    tweetSeries = function(graphic_dir, params, ...) {
-      observed$series_called <- TRUE
-      data.frame(description = "series odds", success = TRUE, error = NULL)
-    },
+    .safe_post = function(...) stop("should not post a completed series"),
     .package = "HockeyModel"
   )
 
-  suppressWarnings(
+  result <- suppressWarnings(
     .daily_summary_nhl(
       graphic_dir = withr::local_tempdir(),
       delay = 0,
       force_playoff_posting = TRUE
     )
   )
-  expect_false(isTRUE(observed$series_called))
+  expect_equal(nrow(result), 0L)
 })
 
 test_that("dailySummary() forwards force_playoff_posting to the NHL workflow (#114)", {
