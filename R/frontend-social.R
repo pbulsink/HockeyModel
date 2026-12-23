@@ -281,7 +281,7 @@ tweetPace <- function(
     post_results[[length(post_results) + 1]] <- .safe_post(
       paste0("division pace: ", division),
       text = status,
-      image = file.path(graphic_dir, subdir, paste0(division, "_pace.png")),
+      image = file.path(graphic_dir, subdir, .pace_division_file(division)),
       image_alt = paste0(
         division,
         " teams pace above/below expected as of ",

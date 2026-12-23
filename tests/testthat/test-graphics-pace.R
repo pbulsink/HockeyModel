@@ -66,3 +66,8 @@ test_that("plot_pace_by_division executes without error", {
     NA
   )
 })
+
+test_that(".pace_division_file() matches the file name written by plot_pace_by_division() (#125)", {
+  expect_identical(.pace_division_file("Atlantic"), "atlantic_pace.png")
+  expect_identical(.pace_division_file("Pacific"), "pacific_pace.png")
+})

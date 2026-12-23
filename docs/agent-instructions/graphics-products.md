@@ -286,7 +286,7 @@ Season predicates in frontend-season.R (`inRegularSeason`, `inPlayoffs`, `inOffS
    - Regular season: `tweetPlayoffOdds(params)` runs `simulatePlayoffs`, saves East/West gt tables, and posts both. Then it sleeps `delay/2`. After that, `tweetSeasonFinish()` saves `season_finish_table.png` from the snapshot just written by `updatePredictions()` and posts it (skipped silently if no recent prediction file exists).
    - Playoffs: `tweetPlayoffOdds(trimcup = TRUE)` builds a single table, saves it to `playoff_odds.png`, and posts it.
 7. **Weekday extras** (regular season only):
-   - Monday: `tweetPace()`. It re-runs `updateScoresAPI` and both pace generators, then posts each team (text includes initial vs current meanPoints and the team Hashtag), a recap text post (above/below expectation), and each division image.
+   - Wednesday: `tweetPace()`. It re-runs `updateScoresAPI` and both pace generators, then posts each team (text includes initial vs current meanPoints and the team Hashtag), a recap text post (above/below expectation), and each division image.
    - Sunday: `tweetMetrics()`, a text-only post of LogLoss and Accuracy from `getSeasonMetricsDC()`.
    - Tuesday: `tweetLikelihoods()`, which posts each conference image only if the file's mtime is today.
 8. **Series:** if `getAPISeries()` has `"Ongoing"` series, run `tweetSeries()`. It saves and posts `series_odds.png`, sleeps `delay`, then saves and posts `series_odds_table.png`.
@@ -334,7 +334,7 @@ Post text: NHL uses `#NHL`/`#HockeyTwitter`/`#StanleyCup` and team hashtags; PWH
 
 ## 10. Gotchas & inconsistencies
 
-1. **Pace filename mismatch (real bug).** `plot_pace_by_division` writes `tolower(gsub(" ","_",division))_pace.png` (e.g. `atlantic_pace.png`), but `tweetPace` posts `paste0(division, "_pace.png")` (e.g. `Atlantic_pace.png`). Posting fails on case-sensitive filesystems (Linux, Raspberry Pi).
+1. **Pace filename mismatch (fixed, #125).** `plot_pace_by_division` and `tweetPace` both build the division file name with `.pace_division_file()` (e.g. `atlantic_pace.png`). Previously `tweetPace` posted `Atlantic_pace.png`, which only resolved on case-insensitive filesystems (macOS). Always use the helper when naming division pace files.
 2. **`playoff_odds.png` is overwritten.** It holds the ggplot trend chart in the regular season but the gt table in the playoffs (`tweetPlayoffOdds(trimcup=TRUE)`).
 3. **`current_rating.png` is rendered twice** in the NHL daily run, and ratings are posted only on days with games.
 4. **Repeated slow simulations.** `plot_point_likelihood()` with no `preds` runs its own 1e4-sim simulation, and `tweetLikelihoods` calls it again.
