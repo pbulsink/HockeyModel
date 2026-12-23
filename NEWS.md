@@ -1,4 +1,6 @@
 # HockeyModel 0.2026.12.1 (development version)
+* The weekly NHL pace posts (`tweetPace()`) now go out on Wednesdays instead of Mondays (@pbulsink, #125).
+* `tweetPace()` now posts each NHL division pace chart under the same lowercase file name that `plot_pace_by_division()` writes (via the new `.pace_division_file()` helper). Previously it posted `Pacific_pace.png`, which only resolved on case-insensitive file systems such as macOS, so division posts failed elsewhere (@pbulsink, #125).
 * `tweetSeries()` now applies the NHL final-stretch posting rule to both direct calls and `dailySummary()`, with `force_playoff_posting = TRUE` available for intentional overrides (@pbulsink, #114).
 * `tweetPace()` skips blank division entries from retired teams when posting NHL division charts (@pbulsink, #122).
 

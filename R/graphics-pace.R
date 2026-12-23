@@ -1,5 +1,17 @@
 # Graphics: team/division pace-vs-prediction plots
 
+#' Pace image file name for a division
+#'
+#' Shared by [plot_pace_by_division()] and `tweetPace()` so the posted path
+#' always matches the written file; the file system is case-sensitive on Linux.
+#'
+#' @param division (`character(1)`) Division name, e.g. `"Atlantic"`.
+#' @returns (`character(1)`) File name, e.g. `"atlantic_pace.png"`.
+#' @keywords internal
+.pace_division_file <- function(division) {
+  paste0(tolower(gsub(" ", "_", division)), "_pace.png")
+}
+
 #' Plot Pace By Division
 #'
 #' @param graphic_dir Graphics Directory
@@ -174,7 +186,7 @@ plot_pace_by_division <- function(
       filename = file.path(
         graphic_dir,
         subdir,
-        paste0(tolower(gsub(" ", "_", division)), "_pace.png")
+        .pace_division_file(division)
       ),
       width = 11,
       height = 8.5,

@@ -297,8 +297,8 @@
     )
   }
 
-  if (as.numeric(format(Sys.Date(), "%w")) == 1 && valid_predictions) {
-    # On monday post pace plots
+  if (as.numeric(format(Sys.Date(), "%w")) == 3 && valid_predictions) {
+    # On wednesday post pace plots
     post_results[[length(post_results) + 1]] <- tweetPace(
       delay = delay,
       graphic_dir = graphic_dir
