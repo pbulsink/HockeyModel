@@ -16,7 +16,13 @@ test_that(".daily_summary_pwhl() reports (not silently swallows) failed posts (#
       )
     },
     inOffSeason = function(...) FALSE,
-    .parse_pwhl_dc_params = function(params = NULL) list(m = NULL),
+    .parse_dc_params = function(
+      params = NULL,
+      defaults = NULL,
+      league = "NHL"
+    ) {
+      list(m = NULL)
+    },
     pwhl_games_today = function(schedule, date = Sys.Date()) NULL,
     getPWHLPlayoffSeries = function() data.frame(),
     pwhl_in_season = function(schedule) FALSE,
@@ -50,7 +56,13 @@ test_that(".daily_summary_pwhl() attributes failed posts to their description (#
       )
     },
     inOffSeason = function(...) FALSE,
-    .parse_pwhl_dc_params = function(params = NULL) list(m = 1),
+    .parse_dc_params = function(
+      params = NULL,
+      defaults = NULL,
+      league = "NHL"
+    ) {
+      list(m = 1)
+    },
     pwhl_games_today = function(schedule, date = Sys.Date()) {
       data.frame(
         Date = Sys.Date() + 1,

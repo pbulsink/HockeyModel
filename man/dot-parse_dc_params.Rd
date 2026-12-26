@@ -4,19 +4,26 @@
 \alias{.parse_dc_params}
 \title{Normalize nested Dixon-Coles parameter lists}
 \usage{
-.parse_dc_params(params = NULL, defaults = NULL)
+.parse_dc_params(params = NULL, defaults = NULL, league = "NHL")
 }
 \arguments{
 \item{params}{(\code{list} or \code{NULL}) Candidate parameters, optionally nested
 under a \code{params} element.}
 
 \item{defaults}{(\code{list} or \code{NULL}) Default values for \code{m}, \code{rho}, \code{beta},
-\code{eta}, and \code{k}. When \code{NULL}, NHL package-level defaults are used.}
+\code{eta}, and \code{k}. When \code{NULL}, the given league's package-level defaults
+are used.}
+
+\item{league}{(\code{character(1)}) \code{"NHL"} (default) or \code{"PWHL"},
+case-insensitive. Only consulted when \code{defaults} is \code{NULL}.}
 }
 \value{
 (\code{list}) Named list containing \code{m}, \code{rho}, \code{beta}, \code{eta}, and \code{k}.
 }
 \description{
-Normalize nested Dixon-Coles parameter lists
+Unwraps \code{params} nested under a \code{params} element and fills any
+missing member from the league's package-level defaults. \code{league} selects
+those defaults: \code{"NHL"} reads \code{m}/\code{rho}/\code{beta}/\code{eta}/\code{k}, \code{"PWHL"} reads
+the \verb{pwhl_*} objects (issue #42).
 }
 \keyword{internal}

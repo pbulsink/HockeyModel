@@ -78,9 +78,8 @@ getCurrentPWHLSeason <- function() {
   }
 
   # Use only regular or playoff seasons
-  reg <- seasons[seasons$career == 1, ]
   # 2026-2027 has 'career == 1' for preseason as of 2026-11-23
-  reg <- reg[!grepl("pre", tolower(reg$name)), ]
+  reg <- .pwhl_regular_seasons(seasons)
   if (nrow(reg) == 0) {
     return(NULL)
   }
@@ -120,48 +119,76 @@ getCurrentPWHLSeason <- function() {
   date <- .coerce_date(date)
   .validate_boolean(boolean)
 
-  seasons <- tryCatch(getPWHLSeasons(), error = function(e) NULL)
-  if (!is.null(seasons) && nrow(seasons) > 0) {
-    # Playoff windows take precedence where they overlap regular season rows
-    in_playoffs <- seasons[
-      seasons$career == 1 &
-        seasons$playoff == 1 &
-        seasons$start_date <= date &
-        seasons$end_date >= date,
-    ]
-    if (nrow(in_playoffs) > 0) {
-      return(FALSE)
-    }
+  .in_season_state(
+    date,
+    season_source = .pwhl_season_source,
+    # Where a playoff window overlaps a regular-season row, the date counts
+    # as playoffs rather than regular season. `boolean` decides TRUE vs
+    # season ID.
+    window_fn = function(seasons, date) {
+      in_playoffs <- seasons[
+        seasons$career == 1 &
+          seasons$playoff == 1 &
+          seasons$start_date <= date &
+          seasons$end_date >= date,
+      ]
+      if (nrow(in_playoffs) > 0) {
+        return(list(match = NA_character_))
+      }
 
-    match <- seasons[
-      seasons$career == 1 &
-        seasons$playoff == 0 &
-        seasons$start_date <= date &
-        seasons$end_date >= date,
-    ]
-    if (nrow(match) > 0) {
-      return(if (boolean) TRUE else as.character(match$id))
-    }
-    return(FALSE)
-  }
+      match <- seasons[
+        seasons$career == 1 &
+          seasons$playoff == 0 &
+          seasons$start_date <= date &
+          seasons$end_date >= date,
+      ]
+      list(
+        match = if (nrow(match) == 0) {
+          NA_character_
+        } else if (boolean) {
+          TRUE
+        } else {
+          as.character(match$id)
+        }
+      )
+    },
+    fallback_fn = function(schedule, date) {
+      reg_games <- schedule[!is.na(schedule$Date) & schedule$GameType == "R", ]
+      if (nrow(reg_games) == 0) {
+        return(FALSE)
+      }
+      if (date < min(reg_games$Date) || date > max(reg_games$Date)) {
+        return(FALSE)
+      }
+      # The schedule carries no season column, so a season ID cannot be derived
+      # in fallback mode; warn rather than silently returning FALSE.
+      if (!boolean) {
+        .pwhl_fallback_season_warning()
+      }
+      boolean
+    },
+    schedule = schedule
+  )
+}
 
-  reg_games <- schedule[!is.na(schedule$Date) & schedule$GameType == "R", ]
-  if (nrow(reg_games) == 0) {
-    return(FALSE)
-  }
-  min_date <- min(reg_games$Date)
-  max_date <- max(reg_games$Date)
-  if (date < min_date || date > max_date) {
-    return(FALSE)
-  }
-  # The schedule carries no season column, so a season ID cannot be derived in
-  # fallback mode; warn rather than silently returning FALSE.
-  if (!boolean) {
-    cli::cli_warn(
-      "PWHL API unavailable and the schedule carries no season information, so no season ID can be derived in fallback mode; returning {.val FALSE} for {.arg boolean = FALSE}."
-    )
-  }
-  boolean
+#' PWHL season metadata source (#42)
+#'
+#' @description The PWHL twin of [.fetch_nhl_seasons()], with errors swallowed
+#'   so the season-state skeleton can fall back to the schedule.
+#'
+#' @returns (`data.frame` or `NULL`) Season metadata, or `NULL` on failure.
+#' @keywords internal
+.pwhl_season_source <- function() {
+  tryCatch(getPWHLSeasons(), error = function(e) NULL)
+}
+
+#' PWHL fallback-mode season warning (#42)
+#'
+#' @keywords internal
+.pwhl_fallback_season_warning <- function() {
+  cli::cli_warn(
+    "PWHL API unavailable and the schedule carries no season information, so no season ID can be derived in fallback mode; returning {.val FALSE} for {.arg boolean = FALSE}."
+  )
 }
 
 #' Check if a date falls in the PWHL playoffs
@@ -188,37 +215,42 @@ getCurrentPWHLSeason <- function() {
   date <- .coerce_date(date)
   .validate_boolean(boolean)
 
-  seasons <- tryCatch(getPWHLSeasons(), error = function(e) NULL)
-  if (!is.null(seasons) && nrow(seasons) > 0) {
-    match <- seasons[
-      seasons$career == 1 &
-        seasons$playoff == 1 &
-        seasons$start_date <= date &
-        seasons$end_date >= date,
-    ]
-    if (nrow(match) > 0) {
-      return(if (boolean) TRUE else as.character(match$id))
-    }
-    return(FALSE)
-  }
-
-  playoff_games <- schedule[!is.na(schedule$Date) & schedule$GameType == "P", ]
-  if (nrow(playoff_games) == 0) {
-    return(FALSE)
-  }
-  min_date <- min(playoff_games$Date)
-  max_date <- max(playoff_games$Date)
-  if (date < min_date || date > max_date) {
-    return(FALSE)
-  }
-  # The schedule carries no season column, so a season ID cannot be derived in
-  # fallback mode; warn rather than silently returning FALSE.
-  if (!boolean) {
-    cli::cli_warn(
-      "PWHL API unavailable and the schedule carries no season information, so no season ID can be derived in fallback mode; returning {.val FALSE} for {.arg boolean = FALSE}."
-    )
-  }
-  boolean
+  .in_season_state(
+    date,
+    season_source = .pwhl_season_source,
+    window_fn = function(seasons, date) {
+      match <- seasons[
+        seasons$career == 1 &
+          seasons$playoff == 1 &
+          seasons$start_date <= date &
+          seasons$end_date >= date,
+      ]
+      list(
+        match = if (nrow(match) == 0) {
+          NA_character_
+        } else if (boolean) {
+          TRUE
+        } else {
+          as.character(match$id)
+        }
+      )
+    },
+    fallback_fn = function(schedule, date) {
+      playoff_games <-
+        schedule[!is.na(schedule$Date) & schedule$GameType == "P", ]
+      if (nrow(playoff_games) == 0) {
+        return(FALSE)
+      }
+      if (date < min(playoff_games$Date) || date > max(playoff_games$Date)) {
+        return(FALSE)
+      }
+      if (!boolean) {
+        .pwhl_fallback_season_warning()
+      }
+      boolean
+    },
+    schedule = schedule
+  )
 }
 
 #' Check if a date falls in the PWHL off-season
@@ -240,22 +272,27 @@ getCurrentPWHLSeason <- function() {
 ) {
   date <- .coerce_date(date)
 
-  seasons <- tryCatch(getPWHLSeasons(), error = function(e) NULL)
-  if (!is.null(seasons) && nrow(seasons) > 0) {
-    in_season <- seasons[
-      seasons$career == 1 &
-        seasons$start_date <= date &
-        seasons$end_date >= date,
-    ]
-    return(nrow(in_season) == 0)
-  }
-
-  if (nrow(schedule) == 0 || all(is.na(schedule$Date))) {
-    return(TRUE)
-  }
-  min_date <- min(schedule$Date, na.rm = TRUE)
-  max_date <- max(schedule$Date, na.rm = TRUE)
-  date < min_date || date > max_date
+  .in_season_state(
+    date,
+    season_source = .pwhl_season_source,
+    # Preseason windows (career == 0) count as off-season.
+    window_fn = function(seasons, date) {
+      in_season <- seasons[
+        seasons$career == 1 &
+          seasons$start_date <= date &
+          seasons$end_date >= date,
+      ]
+      list(match = nrow(in_season) == 0)
+    },
+    fallback_fn = function(schedule, date) {
+      if (nrow(schedule) == 0 || all(is.na(schedule$Date))) {
+        return(TRUE)
+      }
+      date < min(schedule$Date, na.rm = TRUE) ||
+        date > max(schedule$Date, na.rm = TRUE)
+    },
+    schedule = schedule
+  )
 }
 
 #' Get PWHL Schedule

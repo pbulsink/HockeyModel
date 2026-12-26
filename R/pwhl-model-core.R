@@ -118,31 +118,6 @@
 }
 
 
-#' Parse PWHL Dixon-Coles parameter list
-#'
-#' @description Like [.parse_dc_params()] but falls back to the PWHL-specific
-#'   package data objects (`pwhl_m`, `pwhl_rho`, `pwhl_beta`, `pwhl_eta`,
-#'   `pwhl_k`) instead of the NHL ones.
-#'
-#' @param params (`list` or `NULL`) Candidate parameters, optionally nested
-#'   under a `params` key.
-#'
-#' @returns A named list with elements `m`, `rho`, `beta`, `eta`, and `k`.
-#' @keywords internal
-.parse_pwhl_dc_params <- function(params = NULL) {
-  .parse_dc_params(
-    params,
-    defaults = list(
-      m = HockeyModel::pwhl_m,
-      rho = HockeyModel::pwhl_rho,
-      beta = HockeyModel::pwhl_beta,
-      eta = HockeyModel::pwhl_eta,
-      k = HockeyModel::pwhl_k
-    )
-  )
-}
-
-
 #' Update the PWHL model
 #'
 #' @description Fetches the latest PWHL schedule and scores then re-fits the
@@ -253,7 +228,7 @@ pwhl_loopless_sim <- function(
   params = NULL,
   odds_table = NULL
 ) {
-  params <- .parse_pwhl_dc_params(params)
+  params <- .parse_dc_params(params, league = "PWHL")
 
   scores_rs <- scores[scores$GameType == "R", ]
   season_start <- .pwhl_season_start_date(schedule)
@@ -502,24 +477,12 @@ pwhl_loopless_sim <- function(
     # Shared NHL/PWHL tiebreakers incl. head-to-head (#71, #94) and goal
     # differential / total goals scored (#108). PWHL points
     # are not linear in the Result code (reg win = 3, OT/SO win = 2, extra-
-    # time loss = 1), so each side's share is looked up from a fixed map.
+    # time loss = 1), so each side's share is looked up from the league
+    # descriptor's points map (#42) instead of a local literal.
     res_code <- as.character(sim_data$Result)
-    home_points <- c(
-      `1` = 3L,
-      `0.75` = 2L,
-      `0.6` = 2L,
-      `0.4` = 1L,
-      `0.25` = 1L,
-      `0` = 0L
-    )[res_code]
-    away_points <- c(
-      `1` = 0L,
-      `0.75` = 1L,
-      `0.6` = 1L,
-      `0.4` = 2L,
-      `0.25` = 2L,
-      `0` = 3L
-    )[res_code]
+    pwhl_points <- .league_spec("PWHL")$points
+    home_points <- pwhl_points$home[res_code]
+    away_points <- pwhl_points$away[res_code]
     team_results$Rank <- .rank_by_tiebreakers(
       team_results,
       games = data.frame(

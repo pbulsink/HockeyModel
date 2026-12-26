@@ -568,25 +568,27 @@ tau <- Vectorize(.tau_singular, c("xx", "yy", "lambda", "mu"))
 
 #' Normalize nested Dixon-Coles parameter lists
 #'
+#' @description Unwraps `params` nested under a `params` element and fills any
+#'   missing member from the league's package-level defaults. `league` selects
+#'   those defaults: `"NHL"` reads `m`/`rho`/`beta`/`eta`/`k`, `"PWHL"` reads
+#'   the `pwhl_*` objects (issue #42).
+#'
 #' @param params (`list` or `NULL`) Candidate parameters, optionally nested
 #'   under a `params` element.
 #' @param defaults (`list` or `NULL`) Default values for `m`, `rho`, `beta`,
-#'   `eta`, and `k`. When `NULL`, NHL package-level defaults are used.
+#'   `eta`, and `k`. When `NULL`, the given league's package-level defaults
+#'   are used.
+#' @param league (`character(1)`) `"NHL"` (default) or `"PWHL"`,
+#'   case-insensitive. Only consulted when `defaults` is `NULL`.
 #' @returns (`list`) Named list containing `m`, `rho`, `beta`, `eta`, and `k`.
 #' @keywords internal
-.parse_dc_params <- function(params = NULL, defaults = NULL) {
+.parse_dc_params <- function(params = NULL, defaults = NULL, league = "NHL") {
   while ("params" %in% names(params)) {
     params <- params$params
   }
 
   if (is.null(defaults)) {
-    defaults <- list(
-      m = HockeyModel::m,
-      rho = HockeyModel::rho,
-      beta = HockeyModel::beta,
-      eta = HockeyModel::eta,
-      k = HockeyModel::k
-    )
+    defaults <- .dc_params(league)
   }
 
   list(

@@ -21,26 +21,28 @@ test_that(".pwhl_add_result preserves all input columns", {
   expect_equal(nrow(out), nrow(scores))
 })
 
-# ── .parse_pwhl_dc_params ──────────────────────────────────────────────────────
+# ── PWHL parameter parsing ──────────────────────────────────────────────────────
 
-test_that(".parse_pwhl_dc_params falls back to package PWHL params", {
-  params <- .parse_pwhl_dc_params(NULL)
+test_that(".parse_dc_params(league = 'PWHL') falls back to package PWHL params", {
+  params <- .parse_dc_params(NULL, league = "PWHL")
   expect_type(params, "list")
   expect_named(params, c("m", "rho", "beta", "eta", "k"))
+  expect_equal(params$rho, HockeyModel::pwhl_rho)
+  expect_equal(params$beta, HockeyModel::pwhl_beta)
 })
 
-test_that(".parse_pwhl_dc_params uses supplied params", {
+test_that(".parse_dc_params uses supplied params", {
   fake <- list(m = "a", rho = -0.1, beta = 2, eta = 1, k = 5)
-  params <- .parse_pwhl_dc_params(fake)
+  params <- .parse_dc_params(fake, league = "PWHL")
   expect_equal(params$m, "a")
   expect_equal(params$rho, -0.1)
   expect_equal(params$beta, 2)
 })
 
-test_that(".parse_pwhl_dc_params unwraps nested params", {
+test_that(".parse_dc_params unwraps nested params", {
   inner <- list(m = "nested", rho = 0, beta = 1, eta = 1, k = 1)
   nested <- list(params = inner)
-  params <- .parse_pwhl_dc_params(nested)
+  params <- .parse_dc_params(nested, league = "PWHL")
   expect_equal(params$m, "nested")
 })
 

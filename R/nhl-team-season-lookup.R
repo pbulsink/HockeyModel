@@ -13,15 +13,17 @@ nhl_seasons_cache <- new.env()
   nzchar(Sys.getenv("TESTTHAT"))
 }
 
-#' getSeasonStartDate
+#' Season start date (NHL implementation)
+#'
+#' @description League-specific implementation behind [getSeasonStartDate()].
 #'
 #' @param season Season (8 character code) or NULL for current/most recent season
 #' @param schedule NHL schedule used to derive dates when the API is
-#'   unavailable. Defaults to [HockeyModel::schedule].
+#'   unavailable.
 #'
 #' @return Season start date as date
-#' @export
-getSeasonStartDate <- function(
+#' @keywords internal
+.get_season_start_date_nhl <- function(
   season = NULL,
   schedule = HockeyModel::schedule
 ) {
@@ -75,15 +77,20 @@ getCurrentSeason8 <- function(schedule = HockeyModel::schedule) {
 }
 
 
-#' GetCurrentSeasonEndDate
+#' Season end date (NHL implementation)
+#'
+#' @description League-specific implementation behind [getSeasonEndDate()].
 #'
 #' @param season Season (8 character code) or NULL for current/most recent season
 #' @param schedule NHL schedule used to derive dates when the API is
-#'   unavailable. Defaults to [HockeyModel::schedule].
+#'   unavailable.
 #'
 #' @return Season end date (as date)
-#' @export
-getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
+#' @keywords internal
+.get_season_end_date_nhl <- function(
+  season = NULL,
+  schedule = HockeyModel::schedule
+) {
   seasons <- .fetch_nhl_seasons()
 
   if (!is.null(seasons) && nrow(seasons) > 0) {
@@ -216,6 +223,48 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   paste0(start_year, start_year + 1L)
 }
 
+#' Season-state skeleton shared by both leagues (#42)
+#'
+#' @description The three season questions — regular season, playoffs,
+#'   off-season — share one skeleton: a date is tested against a season
+#'   window, and a schedule-based fallback answers when the API cannot. What
+#'   differs per league is *where the windows come from* (`.league_spec()$
+#'   season_windows`), *how the fallback season ID is derived*, and whether
+#'   playoffs take precedence over a regular season on overlapping dates.
+#'   All of that arrives through the hook closures below; the body is the
+#'   same for both leagues.
+#'
+#' @param date (`Date`) A coerced, validated date to check.
+#' @param season_source (`function()`) Returns the league's season table
+#'   (`.fetch_nhl_seasons()` / `getPWHLSeasons()`) or `NULL` when the API is
+#'   unavailable.
+#' @param window_fn (`function(seasons, date, boolean)`) Returns
+#'   `list(match = <row or NA>)` from the API seasons table, or `NULL` when
+#'   the API failed.
+#' @param fallback_fn (`function(schedule, date, boolean)`) Schedule-based
+#'   answer used when the API failed: `TRUE` / `FALSE` / a season ID string.
+#' @param schedule (`data.frame`) League schedule used for the fallback.
+#' @returns `logical(1)`, or a season ID string / `FALSE` when `boolean = FALSE`.
+#' @keywords internal
+.in_season_state <- function(
+  date,
+  season_source,
+  window_fn,
+  fallback_fn,
+  schedule
+) {
+  seasons_data <- season_source()
+  if (!is.null(seasons_data) && nrow(seasons_data) > 0) {
+    window <- window_fn(seasons_data, date)
+    if (!is.null(window) && !is.na(window$match)) {
+      return(window$match)
+    }
+    return(FALSE)
+  }
+
+  fallback_fn(schedule, date)
+}
+
 #' Check if a date falls in an NHL regular season
 #'
 #' @description Internal league-specific implementation of [inRegularSeason()]
@@ -239,28 +288,39 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   date <- .coerce_date(date)
   .validate_boolean(boolean)
 
-  seasons_data <- .fetch_nhl_seasons()
-  if (!is.null(seasons_data) && nrow(seasons_data) > 0) {
-    match <- seasons_data[
-      as.Date(seasons_data$startDate) <= date &
-        as.Date(seasons_data$regularSeasonEndDate) >= date,
-    ]
-    if (nrow(match) > 0) {
-      return(if (boolean) TRUE else as.character(match$id))
-    }
-    return(FALSE)
-  }
-
-  reg_games <- schedule[!is.na(schedule$Date) & schedule$GameType == "R", ]
-  if (nrow(reg_games) == 0) {
-    return(FALSE)
-  }
-  min_date <- min(reg_games$Date)
-  max_date <- max(reg_games$Date)
-  if (date < min_date || date > max_date) {
-    return(FALSE)
-  }
-  if (boolean) TRUE else .nhl_season_id_from_date(date)
+  .in_season_state(
+    date,
+    season_source = .fetch_nhl_seasons,
+    # A date in both the regular-season and playoff windows is still a
+    # regular-season date for the NHL (the playoffs run from the day after
+    # the regular season ends). `boolean` decides TRUE vs season ID.
+    window_fn = function(seasons, date) {
+      match <- seasons[
+        as.Date(seasons$startDate) <= date &
+          as.Date(seasons$regularSeasonEndDate) >= date,
+      ]
+      list(
+        match = if (nrow(match) == 0) {
+          NA_character_
+        } else if (boolean) {
+          TRUE
+        } else {
+          as.character(match$id)
+        }
+      )
+    },
+    fallback_fn = function(schedule, date) {
+      reg_games <- schedule[!is.na(schedule$Date) & schedule$GameType == "R", ]
+      if (nrow(reg_games) == 0) {
+        return(FALSE)
+      }
+      if (date < min(reg_games$Date) || date > max(reg_games$Date)) {
+        return(FALSE)
+      }
+      if (boolean) TRUE else .nhl_season_id_from_date(date)
+    },
+    schedule = schedule
+  )
 }
 
 #' Check if a date falls in the NHL off-season
@@ -281,21 +341,27 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
 ) {
   date <- .coerce_date(date)
 
-  seasons_data <- .fetch_nhl_seasons()
-  if (!is.null(seasons_data) && nrow(seasons_data) > 0) {
-    in_season <- seasons_data[
-      as.Date(seasons_data$startDate) <= date &
-        as.Date(seasons_data$endDate) >= date,
-    ]
-    return(nrow(in_season) == 0)
-  }
-
-  if (nrow(schedule) == 0 || all(is.na(schedule$Date))) {
-    return(TRUE)
-  }
-  min_date <- min(schedule$Date, na.rm = TRUE)
-  max_date <- max(schedule$Date, na.rm = TRUE)
-  date < min_date || date > max_date
+  .in_season_state(
+    date,
+    season_source = .fetch_nhl_seasons,
+    # The off-season is the complement of the season window: a match means
+    # the date is *in* a season, so off-season answers FALSE.
+    window_fn = function(seasons, date) {
+      in_season <- seasons[
+        as.Date(seasons$startDate) <= date &
+          as.Date(seasons$endDate) >= date,
+      ]
+      list(match = nrow(in_season) == 0)
+    },
+    fallback_fn = function(schedule, date) {
+      if (nrow(schedule) == 0 || all(is.na(schedule$Date))) {
+        return(TRUE)
+      }
+      date < min(schedule$Date, na.rm = TRUE) ||
+        date > max(schedule$Date, na.rm = TRUE)
+    },
+    schedule = schedule
+  )
 }
 
 #' Check if a date falls in the NHL playoffs
@@ -323,39 +389,56 @@ getSeasonEndDate <- function(season = NULL, schedule = HockeyModel::schedule) {
   date <- .coerce_date(date)
   .validate_boolean(boolean)
 
-  seasons_data <- .fetch_nhl_seasons()
-  if (!is.null(seasons_data) && nrow(seasons_data) > 0) {
-    match <- seasons_data[
-      as.Date(seasons_data$regularSeasonEndDate) <= date &
-        as.Date(seasons_data$endDate) >= date,
-    ]
-    if (nrow(match) > 0) {
-      return(if (boolean) TRUE else as.character(match$id))
-    }
-    return(FALSE)
-  }
-
-  playoff_games <- schedule[!is.na(schedule$Date) & schedule$GameType == "P", ]
-  if (nrow(playoff_games) == 0) {
-    return(FALSE)
-  }
-  min_date <- min(playoff_games$Date)
-  max_date <- max(playoff_games$Date)
-  if (date < min_date || date > max_date) {
-    return(FALSE)
-  }
-  if (boolean) TRUE else .nhl_season_id_from_date(date)
+  .in_season_state(
+    date,
+    season_source = .fetch_nhl_seasons,
+    window_fn = function(seasons, date) {
+      match <- seasons[
+        as.Date(seasons$regularSeasonEndDate) <= date &
+          as.Date(seasons$endDate) >= date,
+      ]
+      list(
+        match = if (nrow(match) == 0) {
+          NA_character_
+        } else if (boolean) {
+          TRUE
+        } else {
+          as.character(match$id)
+        }
+      )
+    },
+    fallback_fn = function(schedule, date) {
+      playoff_games <-
+        schedule[!is.na(schedule$Date) & schedule$GameType == "P", ]
+      if (nrow(playoff_games) == 0) {
+        return(FALSE)
+      }
+      if (date < min(playoff_games$Date) || date > max(playoff_games$Date)) {
+        return(FALSE)
+      }
+      if (boolean) TRUE else .nhl_season_id_from_date(date)
+    },
+    schedule = schedule
+  )
 }
 
-#' Get Season from Game Date
+#' Get Season from Game Date (NHL implementation)
 #'
-#' @param gamedate The date of the game to check for season
+#' @description League-specific implementation behind [getSeason()]. When the
+#'   API is unavailable, every season present in the local schedule is
+#'   reconstructed from the year prefix of each `GameID` so dates can still be
+#'   mapped to a season.
+#'
+#' @param gamedate The date of the game to check for season.
 #' @param schedule NHL schedule used to derive the season when the API is
 #'   unavailable. Defaults to [HockeyModel::schedule].
 #'
 #' @return a character season id (e.g. 20172018)
-#' @export
-getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
+#' @keywords internal
+.get_season_nhl <- function(
+  gamedate = Sys.Date(),
+  schedule = HockeyModel::schedule
+) {
   if (!is.Date(gamedate)) {
     cli::cli_abort("{.arg gamedate} must be a Date or date-like value.")
   }
@@ -364,29 +447,8 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
   # Offline fallback: match the date against every season present in the local
   # schedule (one season per year prefix of GameID, spanning start to end).
   if (is.null(seasons) || nrow(seasons) == 0) {
-    years <- sort(unique(as.integer(substr(
-      as.character(schedule$GameID),
-      1,
-      4
-    ))))
-    seasons <- NULL
-    for (y in years[!is.na(years)]) {
-      dates <- .nhl_season_dates_from_schedule(
-        paste0(y, y + 1L),
-        schedule
-      )
-      if (!is.null(dates)) {
-        seasons <- dplyr::bind_rows(
-          seasons,
-          data.frame(
-            id = paste0(y, y + 1L),
-            startDate = dates$start,
-            endDate = dates$end
-          )
-        )
-      }
-    }
-    if (nrow(seasons) == 0) {
+    seasons <- .nhl_seasons_from_schedule(schedule)
+    if (is.null(seasons)) {
       return(NULL)
     }
   }
@@ -407,6 +469,45 @@ getSeason <- function(gamedate = Sys.Date(), schedule = HockeyModel::schedule) {
   } else if (length(gamedate) > 1) {
     return(unname(vgs(gd = gamedate, seasons = seasons)))
   }
+}
+
+#' Reconstruct season windows from the local schedule (offline fallback, #87)
+#'
+#' @description Builds a season metadata frame (`id`, `startDate`, `endDate`)
+#'   by grouping schedule games on the year prefix of `GameID`, so that a
+#'   season can be resolved without the statistics API. Returns `NULL` when
+#'   the schedule holds no usable games.
+#'
+#' @param schedule (`data.frame`) NHL schedule with `Date` and `GameID`.
+#' @returns (`data.frame` or `NULL`) Seasons keyed by eight-digit `id`.
+#' @keywords internal
+.nhl_seasons_from_schedule <- function(schedule) {
+  years <- sort(unique(as.integer(substr(
+    as.character(schedule$GameID),
+    1,
+    4
+  ))))
+  seasons <- NULL
+  for (y in years[!is.na(years)]) {
+    dates <- .nhl_season_dates_from_schedule(
+      paste0(y, y + 1L),
+      schedule
+    )
+    if (!is.null(dates)) {
+      seasons <- dplyr::bind_rows(
+        seasons,
+        data.frame(
+          id = paste0(y, y + 1L),
+          startDate = dates$start,
+          endDate = dates$end
+        )
+      )
+    }
+  }
+  if (is.null(seasons) || nrow(seasons) == 0) {
+    return(NULL)
+  }
+  seasons
 }
 
 

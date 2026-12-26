@@ -66,5 +66,8 @@
     "positronCommand": {
       "workbench.action.language.runtime.restartActiveSession": "allow"
     }
+  },
+  "sandbox": {
+    "enabled": false
   }
 }

@@ -170,7 +170,7 @@ updateModel <- function(save_data = TRUE, league = NULL) {
   schedule = HockeyModel::pwhlSchedule,
   params = NULL
 ) {
-  params <- .parse_pwhl_dc_params(params)
+  params <- .parse_dc_params(params, league = "PWHL")
 
   if (!dir.exists(data_dir)) {
     dir.create(data_dir, recursive = TRUE)
