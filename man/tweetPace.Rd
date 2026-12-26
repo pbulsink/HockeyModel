@@ -28,5 +28,6 @@ tweetPace(
 \code{.summarize_post_results()}), invisibly.
 }
 \description{
-Tweet Pace Plots
+Posts each NHL team's pace chart and a recap. Division charts
+are posted separately by \code{\link[=tweetPaceDivisions]{tweetPaceDivisions()}}.
 }

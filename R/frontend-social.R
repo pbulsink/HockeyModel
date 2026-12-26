@@ -143,6 +143,9 @@
 }
 #' Tweet Pace Plots
 #'
+#' @description Posts each NHL team's pace chart and a recap. Division charts
+#'   are posted separately by [tweetPaceDivisions()].
+#'
 #' @param delay Delay between posted tweets
 #' @param graphic_dir The graphics directory
 #' @param subdir The pace subdirectory in graphics
@@ -261,9 +264,33 @@ tweetPace <- function(
     text = recapstatus
   )
 
-  Sys.sleep(stats::runif(1, min = 2, max = 6) * 60)
+  invisible(.summarize_post_results(post_results))
+}
 
-  # Make Division Plots
+#' Tweet Division Pace Plots
+#'
+#' @description Regenerates the NHL division pace plots from the latest scores
+#'   and posts one per division. Runs separately from [tweetPace()] so the
+#'   division charts can go out on a different day.
+#'
+#' @param delay Delay between posted tweets
+#' @param graphic_dir The graphics directory
+#' @param subdir The pace subdirectory in graphics
+#' @param prediction_dir The predictions directory
+#'
+#' @returns (`data.frame`) A summary of each attempted post (see
+#'   `.summarize_post_results()`), invisibly.
+#' @export
+tweetPaceDivisions <- function(
+  delay = stats::runif(1, min = 1, max = 3) * 60,
+  graphic_dir = getOption("HockeyModel.graphics.path"),
+  subdir = "pace",
+  prediction_dir = getOption("HockeyModel.prediction.path")
+) {
+  post_results <- list()
+
+  scores <- updateScoresAPI(save_data = TRUE)
+
   plot_pace_by_division(
     graphic_dir = graphic_dir,
     subdir = subdir,
