@@ -286,7 +286,8 @@ Season predicates in frontend-season.R (`inRegularSeason`, `inPlayoffs`, `inOffS
    - Regular season: `tweetPlayoffOdds(params)` runs `simulatePlayoffs`, saves East/West gt tables, and posts both. Then it sleeps `delay/2`. After that, `tweetSeasonFinish()` saves `season_finish_table.png` from the snapshot just written by `updatePredictions()` and posts it (skipped silently if no recent prediction file exists).
    - Playoffs: `tweetPlayoffOdds(trimcup = TRUE)` builds a single table, saves it to `playoff_odds.png`, and posts it.
 7. **Weekday extras** (regular season only):
-   - Wednesday: `tweetPace()`. It re-runs `updateScoresAPI` and both pace generators, then posts each team (text includes initial vs current meanPoints and the team Hashtag), a recap text post (above/below expectation), and each division image.
+   - Tuesday: `tweetPace()` posts each team's pace image (text includes initial vs current meanPoints and the team Hashtag) and a recap text post (above/below expectation). It also runs `tweetLikelihoods()`, which posts each conference image only if the file's mtime is today.
+   - Wednesday: `tweetPaceDivisions()`. It re-runs `updateScoresAPI` and `plot_pace_by_division()`, then posts each division image.
    - Sunday: `tweetMetrics()`, a text-only post of LogLoss and Accuracy from `getSeasonMetricsDC()`.
    - Tuesday: `tweetLikelihoods()`, which posts each conference image only if the file's mtime is today.
 8. **Series:** if `getAPISeries()` has `"Ongoing"` series, run `tweetSeries()`. It saves and posts `series_odds.png`, sleeps `delay`, then saves and posts `series_odds_table.png`.

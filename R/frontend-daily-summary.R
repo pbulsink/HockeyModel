@@ -298,8 +298,8 @@
   }
 
   if (as.numeric(format(Sys.Date(), "%w")) == 3 && valid_predictions) {
-    # On wednesday post pace plots
-    post_results[[length(post_results) + 1]] <- tweetPace(
+    # Division pace charts go out on Wednesday, after the Tuesday team charts
+    post_results[[length(post_results) + 1]] <- tweetPaceDivisions(
       delay = delay,
       graphic_dir = graphic_dir
     )
@@ -309,6 +309,15 @@
     message("Tweeting Metrics")
     # On Sunday post metrics
     post_results[[length(post_results) + 1]] <- tweetMetrics()
+  }
+
+  if (as.numeric(format(Sys.Date(), "%w")) == 2 && valid_predictions) {
+    message("Tweeting Pace")
+    # On Tuesday post team pace plots
+    post_results[[length(post_results) + 1]] <- tweetPace(
+      delay = delay,
+      graphic_dir = graphic_dir
+    )
   }
 
   if (as.numeric(format(Sys.Date(), "%w")) == 2 && valid_predictions) {
